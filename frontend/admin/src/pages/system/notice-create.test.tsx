@@ -45,7 +45,7 @@ class ResizeObserverStub {
 }
 vi.stubGlobal('ResizeObserver', ResizeObserverStub);
 
-import { NoticePage } from './content';
+import { NoticePage } from './notices';
 
 describe('NoticePage create form', () => {
   afterEach(() => {

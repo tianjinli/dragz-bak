@@ -50,6 +50,7 @@ import {
   ResourceCrudPage,
   buildSelectTree,
   reparentOrphanRows,
+  selectableTagRender,
   selectableTreeRows,
 } from './ResourceCrudPage';
 
@@ -637,5 +638,77 @@ describe('tree picker compatibility', () => {
     );
     expect(tree).toHaveLength(1);
     expect(tree[0].value).toBe(2);
+  });
+
+  it('keeps the remove button on a disabled tag and calls onClose', () => {
+    const onClose = vi.fn();
+    const { container } = render(
+      <div>
+        {selectableTagRender({
+          label: '专员 · 已停用',
+          value: 3,
+          disabled: true,
+          closable: false,
+          isMaxTag: false,
+          index: 0,
+          onClose,
+        })}
+      </div>,
+    );
+
+    const tag = container.querySelector('.ant-select-selection-item');
+    expect(tag?.classList.contains('ant-select-selection-item-disabled')).toBe(true);
+    const remove = container.querySelector('.ant-select-selection-item-remove');
+    expect(remove).not.toBeNull();
+    fireEvent.click(remove as HTMLElement);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('omits the remove button on the +N overflow tag', () => {
+    const { container } = render(
+      <div>
+        {selectableTagRender({
+          label: '+ 2 ...',
+          value: undefined,
+          disabled: false,
+          closable: false,
+          isMaxTag: true,
+          index: 0,
+          onClose: undefined as never,
+        })}
+      </div>,
+    );
+    expect(container.querySelector('.ant-select-selection-item-remove')).toBeNull();
+  });
+
+  it('honours canRemove to pin a disabled value without a remove button', () => {
+    const onClose = vi.fn();
+    const props = {
+      label: '内置管理员 · 已停用',
+      value: 5,
+      disabled: true,
+      closable: false,
+      isMaxTag: false,
+      index: 0,
+      onClose,
+    };
+    const pinned = render(
+      <div>{selectableTagRender(props, (value) => Number(value) !== 5)}</div>,
+    );
+    expect(pinned.container.querySelector('.ant-select-selection-item-remove')).toBeNull();
+    expect(
+      pinned.container
+        .querySelector('.ant-select-selection-item')
+        ?.classList.contains('ant-select-selection-item-disabled'),
+    ).toBe(true);
+    cleanup();
+
+    // An enabled tag always keeps its × even if canRemove would exclude it.
+    const enabled = render(
+      <div>
+        {selectableTagRender({ ...props, disabled: false }, (value) => Number(value) !== 5)}
+      </div>,
+    );
+    expect(enabled.container.querySelector('.ant-select-selection-item-remove')).not.toBeNull();
   });
 });

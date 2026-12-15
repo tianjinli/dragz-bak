@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Button, Card, Input, Modal, Select, Space, Tag, Tooltip, message } from 'antd';
+import { Button, Card, Input, Modal, Select, Space, Tooltip, message } from 'antd';
 import { RotateCcw, Search, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { listInvites, revokeInvite, type Invite, type InviteStatus } from '@/api/lifecycle';
+import { EntityTags } from '@/components/EntityTags';
 import { ListPagePanel } from '@/components/ListPagePanel';
 import { Page } from '@/components/Page';
 import { PositionTags } from '@/components/PositionTags';
@@ -171,14 +172,7 @@ export function InvitePage() {
                 width: 220,
                 render: (_: unknown, row: Invite) => {
                   const names = (row.roleNames ?? []).filter(Boolean);
-                  if (!names.length) return null;
-                  return (
-                    <Space size={4} wrap>
-                      {names.map((name) => (
-                        <Tag key={name}>{name}</Tag>
-                      ))}
-                    </Space>
-                  );
+                  return <EntityTags items={names.map((name) => ({ name }))} />;
                 },
               },
               {

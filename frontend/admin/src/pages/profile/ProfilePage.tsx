@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Avatar, message } from 'antd';
 import {
   AtSign,
@@ -13,9 +13,9 @@ import {
 import { useTranslation } from 'react-i18next';
 import { uploadAvatarApi } from '@/api/auth';
 import { AvatarCropModal } from '@/components/AvatarCropModal';
+import { EntityTags } from '@/components/EntityTags';
 import { avatarInitial } from '@/components/UserAvatar';
 import { Page } from '@/components/Page';
-import { positionLabel } from '@/components/PositionTags';
 import { TableEllipsisTip } from '@/components/TableEllipsisTip';
 import { useAccessStore } from '@/stores/access';
 import { useAuthStore } from '@/stores/auth';
@@ -75,24 +75,38 @@ export function ProfilePage() {
     }
   };
 
-  const roleText = user?.roleNames?.length ? user.roleNames.join(t('pages.profile.roleSeparator')) : '—';
   // Positions arrive with their enabled flag so a disabled one is marked, not
   // dropped: disabling a position does not take it off the members who hold it.
   const positionRefs = user?.positions?.length
     ? user.positions
     : (user?.positionNames ?? []).map((name) => ({ name }));
-  const positionText = positionRefs.length
-    ? positionRefs
-        .map((ref) => positionLabel(ref, t('common.disabledOption')))
-        .filter(Boolean)
-        .join(t('pages.profile.roleSeparator'))
-    : '—';
 
-  const facts = [
+  const facts: Array<{
+    icon: typeof UserRound;
+    label: string;
+    /** Rendered instead of `value` when the fact is not plain text. */
+    node?: ReactNode;
+    value?: string;
+  }> = [
     { icon: AtSign, label: t('pages.profile.account'), value: user?.username || '—' },
     { icon: Building2, label: t('pages.profile.department'), value: user?.departmentName || '—' },
-    { icon: Briefcase, label: t('pages.profile.position'), value: positionText },
-    { icon: ShieldCheck, label: t('pages.profile.role'), value: roleText },
+    // Positions and roles render as the same filled tags the member list uses,
+    // so one entity never looks like plain text on one page and a tag on another.
+    {
+      icon: Briefcase,
+      label: t('pages.profile.position'),
+      node: <EntityTags align="end" items={positionRefs} />,
+    },
+    {
+      icon: ShieldCheck,
+      label: t('pages.profile.role'),
+      node: (
+        <EntityTags
+          align="end"
+          items={(user?.roleNames ?? []).map((name) => ({ name }))}
+        />
+      ),
+    },
     { icon: CalendarPlus, label: t('pages.profile.registered'), value: formatDateTime(user?.createdAt) },
     { icon: CalendarClock, label: t('pages.profile.updatedAt'), value: formatDateTime(user?.updatedAt) },
   ];
@@ -131,7 +145,7 @@ export function ProfilePage() {
           <hr className="settings-rail-sep" />
 
           <dl className="settings-facts">
-            {facts.map(({ icon: Icon, label, value }) => (
+            {facts.map(({ icon: Icon, label, node, value }) => (
               <div className="settings-fact" key={label}>
                 <dt>
                   <span aria-hidden="true" className="settings-fact-icon">
@@ -140,7 +154,11 @@ export function ProfilePage() {
                   {label}
                 </dt>
                 <dd>
-                  <TableEllipsisTip title={value}>{value}</TableEllipsisTip>
+                  {node ?? (
+                    <TableEllipsisTip title={value ?? ''}>
+                      {value}
+                    </TableEllipsisTip>
+                  )}
                 </dd>
               </div>
             ))}

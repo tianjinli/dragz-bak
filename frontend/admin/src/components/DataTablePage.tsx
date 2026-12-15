@@ -22,7 +22,12 @@ import { RotateCcw, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { ResourceRecord } from "@/api/system";
 import { allFieldPlaceholder } from "@/utils/placeholders";
-import { normalizeListColumns } from "@/utils/table-columns";
+import {
+  disabledRowCheckboxProps,
+  isDisabledRow,
+  listRowClassName,
+  normalizeListColumns,
+} from "@/utils/table-columns";
 import { TablePanel } from "./TablePanel";
 import { Page } from "./Page";
 import { actionColumnWidth, TableActionGroup } from "./TableActionGroup";
@@ -382,11 +387,24 @@ export function DataTablePage({
             dataSource={items}
             loading={loading}
             rowKey="id"
+            // A disabled row is de-emphasised, never hidden — the list is where
+            // a historical row is inspected and re-enabled.
+            rowClassName={(record) => listRowClassName(record) ?? ""}
             rowSelection={
               selectable
                 ? {
                     selectedRowKeys,
-                    onChange: (keys) => setSelectedRowKeys(keys as number[]),
+                    // Batch actions must never receive a disabled row: the box is
+                    // off-limits and a stale key is dropped on change.
+                    onChange: (keys) =>
+                      setSelectedRowKeys(
+                        (keys as number[]).filter((key) => {
+                          const row = items.find((item) => Number(item.id) === Number(key));
+                          return !row || !isDisabledRow(row);
+                        }),
+                      ),
+                    getCheckboxProps: (row) =>
+                      disabledRowCheckboxProps(row, t("common.disabledRowHint")) ?? {},
                   }
                 : undefined
             }

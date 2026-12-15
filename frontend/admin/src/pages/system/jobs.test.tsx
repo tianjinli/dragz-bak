@@ -160,7 +160,7 @@ vi.mock('@/components/DataTablePage', () => ({
   },
 }));
 
-import { JobLogPage, JobPage } from './tools';
+import { JobPage } from './jobs';
 
 const baseJobRow = {
   id: 9,
@@ -256,30 +256,6 @@ describe('JobPage', () => {
       expect.stringMatching(/^\/operations\/job-logs\?jobId=9&v=\d+$/),
     );
     expect(screen.getByTestId('job-list-page')).toBeInTheDocument();
-  });
-
-  it('renders failure, running and scheduled log states on the log page', async () => {
-    apiMocks.renderedLogRows = [
-      { ...baseJobRow, triggerType: 'scheduled', success: false, errorMessage: 'boom' },
-      { ...baseJobRow, success: null, finishedAt: null, output: '' },
-    ];
-    apiMocks.listJobsApi.mockResolvedValue({ handlers: [baseJobRow.handler], items: [baseJobRow] });
-    apiMocks.listJobLogsApi.mockResolvedValue({ items: apiMocks.renderedLogRows, total: 2, page: 1, pageSize: 20 });
-
-    render(<StrictMode><JobLogPage /></StrictMode>);
-
-    expect(await screen.findByText('失败')).toBeInTheDocument();
-    expect(screen.getByText('运行中')).toBeInTheDocument();
-    expect(screen.getByText('定时')).toBeInTheDocument();
-    expect(screen.getByTestId('job-log-page')).toBeInTheDocument();
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    const errorInfo = screen.getByLabelText('错误');
-    fireEvent.mouseEnter(errorInfo);
-    expect(await screen.findByText('boom')).toBeInTheDocument();
-    expect(screen.getAllByText('—').length).toBeGreaterThan(0);
-    // Output column: empty value shows an em dash placeholder.
-    expect(screen.getByTestId('log-cell-1-7')).toHaveTextContent('—');
-    expect(screen.getByTestId('log-cell-0-7')).toHaveTextContent('affected 3 records');
   });
 
   it('creates a job with defaults and the entered configuration', async () => {
@@ -537,63 +513,6 @@ describe('JobPage', () => {
     await expect(loadData(query('归档'))).resolves.toEqual([other]);
     await expect(loadData(query('cleanup_audit_logs'))).resolves.toEqual([]);
     await expect(loadData(query('30 3'))).resolves.toEqual([]);
-  });
-
-  it('keeps only execution status and time range filters on the log page', async () => {
-    apiMocks.renderedLogRows = [baseJobRow];
-    apiMocks.listJobsApi.mockResolvedValue({ handlers: [baseJobRow.handler], items: [baseJobRow] });
-    render(<StrictMode><JobLogPage /></StrictMode>);
-
-    const logPage = await screen.findByTestId('job-log-page');
-    expect(logPage).toHaveAttribute('data-hide-keyword', 'true');
-    expect(within(logPage).getByText('执行状态')).toBeInTheDocument();
-    expect(within(logPage).getByText('执行时间段')).toBeInTheDocument();
-    expect(apiMocks.lastLogSearchFilters.map((filter) => filter.key)).toEqual(['status', 'startedAt']);
-    expect(apiMocks.lastLogSearchFilters[1].rangeKeys).toEqual(['startedAtFrom', 'startedAtTo']);
-    expect(apiMocks.lastLogColumns.map((column) => column.title)).toEqual([
-      '触发方式', '处理器参数', '状态', '尝试', '开始时间', '结束时间', '耗时(ms)', '输出',
-    ]);
-    expect(screen.getByText('{"days":30}')).toBeInTheDocument();
-    expect(screen.getByRole('heading', {
-      name: `「${baseJobRow.name} (${baseJobRow.handler})」日志列表`,
-    })).toBeInTheDocument();
-    expect(tabsMocks.retitles).not.toHaveBeenCalled();
-    expect(screen.queryByRole('button', { name: '返回任务列表' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-
-    const started = apiMocks.lastLogColumns.find((column) => column.dataIndex === 'startedAt')!;
-    const finished = apiMocks.lastLogColumns.find((column) => column.dataIndex === 'finishedAt')!;
-    expect(started).toMatchObject({ width: 220, ellipsis: false });
-    expect(finished).toMatchObject({ width: 220, ellipsis: false });
-    expect(started.onCell?.().style).toEqual({ whiteSpace: 'nowrap' });
-    expect(finished.onCell?.().style).toEqual({ whiteSpace: 'nowrap' });
-    expect(started.onHeaderCell?.().style).toEqual({ whiteSpace: 'nowrap' });
-    expect(finished.onHeaderCell?.().style).toEqual({ whiteSpace: 'nowrap' });
-
-    for (const title of ['触发方式', '处理器参数', '状态', '尝试', '耗时(ms)', '输出']) {
-      const column = apiMocks.lastLogColumns.find((item) => item.title === title)!;
-      expect(column.width).toBeUndefined();
-      expect(column.ellipsis).toBe(false);
-      expect(column.onHeaderCell?.().style).toEqual({ whiteSpace: 'nowrap' });
-    }
-    const output = apiMocks.lastLogColumns.find((column) => column.dataIndex === 'output')!;
-    expect(output.onCell).toBeUndefined();
-
-    await apiMocks.lastLogLoadData!({
-      keyword: '',
-      page: 1,
-      pageSize: 20,
-      filters: {
-        status: 'false',
-        startedAtFrom: '2026-09-01T00:00:00.000Z',
-        startedAtTo: '2026-09-30T23:59:59.999Z',
-      },
-    });
-    expect(apiMocks.listJobLogsApi).toHaveBeenLastCalledWith(9, expect.objectContaining({
-      success: 'false',
-      startedAtFrom: '2026-09-01T00:00:00.000Z',
-      startedAtTo: '2026-09-30T23:59:59.999Z',
-    }));
   });
 
   it('opens the execution log tab from the log icon', async () => {

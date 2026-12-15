@@ -3,6 +3,13 @@ import { message } from 'antd';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProfilePage } from './ProfilePage';
 
+/** True when `text` exists outside the tag cell's hidden measuring mirror. */
+function visibleText(text: string): boolean {
+  return screen
+    .queryAllByText(text)
+    .some((node) => !node.closest('.list-tag-measure'));
+}
+
 const mocks = vi.hoisted(() => ({
   updateProfileApi: vi.fn(),
   uploadAvatarApi: vi.fn(),
@@ -117,8 +124,14 @@ describe('ProfilePage', () => {
     expect(screen.getByText('张三')).toBeInTheDocument();
     expect(screen.getByText('alice')).toBeInTheDocument();
     expect(screen.getByText('研发部')).toBeInTheDocument();
-    expect(screen.getByText('前端工程师')).toBeInTheDocument();
-    expect(screen.getByText('管理员')).toBeInTheDocument();
+    // Positions and roles are tag groups now, so each name also exists in the
+    // hidden measuring mirror — assert at least one copy is really visible.
+    expect(visibleText('前端工程师')).toBe(true);
+    expect(visibleText('管理员')).toBe(true);
+    const factTags = Array.from(
+      document.querySelectorAll('.settings-fact dd .list-tag-cell > .ant-tag'),
+    ).map((node) => node.textContent);
+    expect(factTags).toEqual(['前端工程师', '管理员']);
     expect(screen.getByText('注册')).toBeInTheDocument();
     expect(screen.getByText('更新')).toBeInTheDocument();
 

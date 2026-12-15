@@ -1,5 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { StrictMode } from 'react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const apiMocks = vi.hoisted(() => ({
@@ -73,7 +72,7 @@ vi.mock('@/components/DataTablePage', () => ({
   },
 }));
 
-import { FilePage, NoticePage } from './content';
+import { NoticePage } from './notices';
 import { NoticeDetailTable } from '@/components/NoticeDetailDrawer';
 import { useSystemConfigStore } from '@/stores/system-config';
 
@@ -201,85 +200,6 @@ describe('NoticeDetailTable', () => {
     expect(screen.getByText('撤回时间')).toBeInTheDocument();
     expect(screen.getByText('撤回人')).toBeInTheDocument();
     expect(screen.getByText('撤销员')).toBeInTheDocument();
-  });
-});
-
-describe('FilePage', () => {
-  afterEach(() => {
-    cleanup();
-    vi.clearAllMocks();
-  });
-
-  const emptyList = () => {
-    apiMocks.listFilesApi.mockResolvedValue({ items: [], total: 0 });
-  };
-
-  it('lists files without any recycle-bin entry and without recycled param', async () => {
-    emptyList();
-
-    render(
-      <StrictMode>
-        <FilePage />
-      </StrictMode>,
-    );
-
-    expect(screen.getByText('文件管理')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /回收站/ })).not.toBeInTheDocument();
-    expect(apiMocks.listFilesApi).toHaveBeenCalledWith(
-      expect.objectContaining({ page: 1, pageSize: 20 }),
-    );
-    expect(apiMocks.listFilesApi.mock.calls[0]?.[0]).not.toHaveProperty('recycled');
-  });
-
-  it('deletes a row permanently and reports 已删除', async () => {
-    emptyList();
-    apiMocks.deleteFileApi.mockResolvedValue(undefined);
-
-    render(
-      <StrictMode>
-        <FilePage />
-      </StrictMode>,
-    );
-
-    expect(screen.getByRole('button', { name: '删除' })).toHaveAttribute(
-      'data-confirm-name',
-      'photo.png',
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: '删除' }));
-    await waitFor(() => expect(apiMocks.deleteFileApi).toHaveBeenCalledWith(9));
-    await waitFor(() =>
-      expect(screen.getByText('已删除')).toBeInTheDocument(),
-    );
-  });
-
-  it('opens the drag-and-drop upload modal instead of the file picker', async () => {
-    emptyList();
-
-    render(
-      <StrictMode>
-        <FilePage />
-      </StrictMode>,
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: /上传文件/ }));
-    await waitFor(() =>
-      expect(
-        screen.getByText('拖拽文件到此处，或点击选择文件'),
-      ).toBeInTheDocument(),
-    );
-  });
-
-  it('renders a disabled batch-delete button until rows are selected', () => {
-    emptyList();
-
-    render(
-      <StrictMode>
-        <FilePage />
-      </StrictMode>,
-    );
-
-    expect(screen.getByRole('button', { name: '批量删除' })).toBeDisabled();
   });
 });
 

@@ -70,7 +70,7 @@ vi.mock('@/components/TablePanel', () => ({
   ),
 }));
 
-import { LoginLogPage } from './security';
+import { LoginLogPage } from './login-logs';
 
 describe('LoginLogPage', () => {
   beforeEach(() => {

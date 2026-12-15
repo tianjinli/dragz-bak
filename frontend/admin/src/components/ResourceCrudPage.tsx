@@ -12,8 +12,10 @@ import {
   type ReactElement,
   type CSSProperties,
   type ReactNode,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { CloseOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import i18n from "@/i18n";
 import {
@@ -66,7 +68,7 @@ import { hasAccessByCodes } from "@/stores/access";
 import { usePreferencesStore } from "@/stores/preferences";
 import { displayText, EMPTY_CELL } from "@/utils/display";
 import { allFieldPlaceholder } from "@/utils/placeholders";
-import { normalizeListColumns } from "@/utils/table-columns";
+import { listRowClassName, normalizeListColumns } from "@/utils/table-columns";
 import { hasRichTextContent, sanitizeRichText } from "@/utils/rich-text";
 import { iconNode } from "@/router/menu-utils";
 import {
@@ -131,6 +133,77 @@ export function selectableRows<T extends { id: number; enabled?: unknown }>(
   return rows
     .filter((row) => isEnabled(row.enabled) || keep.has(Number(row.id)))
     .map((row) => ({ row, disabled: !isEnabled(row.enabled) }));
+}
+
+/**
+ * Select/TreeSelect tag renderer for pickers that preserve disabled references
+ * (`selectableRows` / `selectableTreeRows`). antd 6 hides the × on any tag whose
+ * option is disabled (`closable = !disabled && !itemDisabled` in
+ * @rc-component/select), so a preserved-but-disabled reference could be seen
+ * but never removed. `onClose` itself is safe to call — Select only filters the
+ * value out and never re-checks `disabled` — so we mirror antd's default tag
+ * markup and force the remove button on. The option stays disabled in the
+ * dropdown, so a dropped reference still cannot be picked again.
+ *
+ * `canRemove` opts individual values out of the forced × (e.g. a role pinned by
+ * a business rule that would re-add it anyway). Defaults to every value.
+ * The `+N` overflow tag has `onClose === undefined` and is always left plain.
+ */
+export function selectableTagRender(
+  {
+    label,
+    value,
+    disabled,
+    onClose,
+    isMaxTag,
+  }: {
+    label: ReactNode;
+    value: unknown;
+    disabled: boolean;
+    onClose: (event?: ReactMouseEvent<HTMLElement, MouseEvent>) => void;
+    isMaxTag: boolean;
+  },
+  canRemove: (value: unknown) => boolean = () => true,
+): ReactElement {
+  // The +N summary tag isn't a real value; a pinned option must keep antd's
+  // greyed-out look without a × so it can't be removed.
+  if (
+    isMaxTag ||
+    typeof onClose !== "function" ||
+    (disabled && !canRemove(value))
+  ) {
+    return (
+      <span
+        className={`ant-select-selection-item${disabled ? " ant-select-selection-item-disabled" : ""}`}
+      >
+        <span className="ant-select-selection-item-content">{label}</span>
+      </span>
+    );
+  }
+  return (
+    <span
+      className={`ant-select-selection-item${disabled ? " ant-select-selection-item-disabled" : ""}`}
+      title={typeof label === "string" ? label : undefined}
+    >
+      <span className="ant-select-selection-item-content">{label}</span>
+      <span
+        role="button"
+        aria-label={`remove${value === undefined ? "" : ` ${String(value)}`}`}
+        className="ant-select-selection-item-remove"
+        onMouseDown={(event) => {
+          // Keep focus/selection on the Select; mirror antd's TransBtn.
+          event.preventDefault();
+        }}
+        onClick={(event) => {
+          event.stopPropagation();
+          onClose(event);
+        }}
+        style={{ userSelect: "none", WebkitUserSelect: "none" }}
+      >
+        <CloseOutlined />
+      </span>
+    </span>
+  );
 }
 
 /**
@@ -1988,6 +2061,9 @@ export function ResourceCrudPage({
         dataSource={items}
         loading={loading}
         rowKey={rowKey}
+        // A disabled row is de-emphasised, never hidden: the list is the only
+        // place a historical row can be inspected and re-enabled.
+        rowClassName={(record) => listRowClassName(record) ?? ''}
         pagination={listPagination}
       />
     </ListPagePanel>
@@ -2238,6 +2314,13 @@ export function ResourceCrudPage({
                     treeDefaultExpandAll={field.treeDefaultExpandAll !== false}
                     treeNodeFilterProp="label"
                     treeNodeLabelProp="label"
+                    // Multiple tree pickers preserve disabled refs; antd hides
+                    // the × on those tags, so force it to keep them removable.
+                    tagRender={
+                      treeCheckable || field.mode === "multiple"
+                        ? selectableTagRender
+                        : undefined
+                    }
                     placeholder={placeholder}
                   />
                     );

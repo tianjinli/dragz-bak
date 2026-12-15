@@ -662,6 +662,37 @@
   overflow: hidden;
   vertical-align: middle;
 }
+/* 停用行（`enabled === false`）：列表是盘点与追溯的地方，所以只降噪、不隐藏。
+   名称降到次级文本色——但要保证仍能读清历史记录名称，不能浅到 #C9CDD4；
+   图标/头像去色；操作列保持正常对比度，"启用/删除"还得看得清、点得动。 */
+.list-page-table .ant-table-tbody > tr.list-row-disabled > td,
+.fit-list .ant-table-tbody > tr.list-row-disabled > td {
+  color: var(--muted);
+}
+.list-page-table .ant-table-tbody > tr.list-row-disabled > td img,
+.list-page-table .ant-table-tbody > tr.list-row-disabled > td .ant-avatar,
+.list-page-table .ant-table-tbody > tr.list-row-disabled > td > svg,
+.fit-list .ant-table-tbody > tr.list-row-disabled > td img,
+.fit-list .ant-table-tbody > tr.list-row-disabled > td .ant-avatar,
+.fit-list .ant-table-tbody > tr.list-row-disabled > td > svg {
+  filter: grayscale(100%);
+  opacity: 0.6;
+}
+.list-page-table .ant-table-tbody > tr.list-row-disabled > td.list-table-actions-cell,
+.fit-list .ant-table-tbody > tr.list-row-disabled > td.list-table-actions-cell {
+  color: var(--text);
+}
+/* 整行禁用：悬停不再给出"可点"的暗示，指针保持 default。
+   单元格底色必须回填容器色——固定列（操作列）一旦透明，横向滚动时
+   后面的内容会从底下透出来。 */
+.list-page-table .ant-table-tbody > tr.list-row-disabled,
+.fit-list .ant-table-tbody > tr.list-row-disabled {
+  cursor: default;
+}
+.list-page-table .ant-table-tbody > tr.list-row-disabled:hover > td,
+.fit-list .ant-table-tbody > tr.list-row-disabled:hover > td {
+  background: var(--ant-color-bg-container, #fff);
+}
 /* Header titles share the cell truncated-only tip; let the title flex child shrink. */
 .fit-list .ant-table-thead .ant-table-column-title,
 .table-card .ant-table-thead .ant-table-column-title {
@@ -684,13 +715,16 @@
   overflow-wrap: normal;
 }
 /* 单元格里成组的标签只排一行：内容多少都不改变行高，溢出部分裁掉。
-   antd 的 Space 用内联样式写 flex-wrap，必须用 !important 压住。 */
+   antd 的 Space 用内联样式写 flex-wrap，必须用 !important 压住。
+   `position: relative` 让隐藏的测量层以本单元格为包含块——否则它按视口定位，
+   一排长标签会把整页撑出横向滚动条。 */
 .fit-list .ant-table-tbody > tr.ant-table-row > td .ant-space,
 .list-tag-cell {
   flex-wrap: nowrap !important;
   overflow: hidden;
 }
 .list-tag-cell {
+  position: relative;
   display: flex;
   min-width: 0;
   max-width: 100%;
@@ -711,14 +745,22 @@
   flex: 0 0 auto;
   margin-inline-end: 0;
 }
+/* 标签组的水平对齐：表格列左对齐；个人中心右栏跟着 dd 的 text-align: right 右对齐。 */
+.list-tag-cell-start {
+  justify-content: flex-start;
+}
+.list-tag-cell-end {
+  justify-content: flex-end;
+}
 .list-tag-overflow {
   cursor: default;
 }
-/* 失效引用的标签：虚线边框 + 次要色。停用只挡新分配，已在岗的引用仍要看得见，
-   所以用“标注”而不是“隐藏”；标签文字里的 `· 已停用` 由组件补。 */
+/* 失效引用的标签（规范 §4.2）：与正常标签同款，只把文字降到中性灰，
+   状态靠后缀 `· 已停用` 表达——不加图标、不加虚线框、不套状态 Badge。
+   停用只挡新分配，已在岗的引用仍要看得见，所以是“标注”而不是“隐藏”。 */
 .ant-tag.tag-inactive {
-  border-style: dashed;
-  color: var(--text-secondary, #8c8c8c);
+  color: var(--muted);
+  cursor: default;
 }
 /* 悬浮提示里的隐藏项沿用单元格内同样的彩色标签，而不是纯文本。 */
 .list-tag-tooltip {

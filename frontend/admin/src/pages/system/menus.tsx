@@ -1,38 +1,25 @@
-import { type ComponentProps, type ReactNode, useMemo } from "react";
+import { type ReactNode } from "react";
 import { Plus } from "lucide-react";
 import {
-  ResourceCrudPage,
   reparentOrphanRows,
   selectableTreeRows,
-  type ColumnConfig,
   type FieldConfig,
-  type RowAction,
-  type SearchFilterConfig,
   type SelectOption,
   type SelectTreeNode,
 } from "@/components/ResourceCrudPage";
 import {
   listAssignableMenusApi,
-  listDepartmentsApi,
   listMenusApi,
-  listUsersApi,
 } from "@/api/system";
 import i18n from "@/i18n";
 import { iconNode } from "@/router/menu-utils";
-import { formatDateTime } from "@/utils/format-time";
 import type { ResourceRecord } from "@/api/system";
+import {
+  enabledField,
+  resource,
+  sortField,
+} from "./resource-page";
 
-const enabledField = (): FieldConfig => ({
-  key: "enabled",
-  label: i18n.t("common.status"),
-  type: "switch",
-});
-const sort = (): FieldConfig => ({
-  key: "sort",
-  label: i18n.t("common.sort"),
-  numeric: true,
-  type: "number",
-});
 const visible = (): FieldConfig => ({
   key: "visible",
   label: i18n.t("common.visible"),
@@ -41,313 +28,6 @@ const visible = (): FieldConfig => ({
   switchDescriptionOn: i18n.t("system.org.menuVisibleOn"),
   switchDescriptionOff: i18n.t("system.org.menuVisibleOff"),
 });
-/** Created-at columns use the configured `system.dateTimeFormat`. */
-const createdAtColumn = (): ColumnConfig => ({
-  title: i18n.t("common.createdAt"),
-  dataIndex: "createdAt",
-  width: 180,
-  render: (value) =>
-    value == null || value === ""
-      ? "—"
-      : formatDateTime(value as string | number | Date),
-});
-function departmentPathIds(department: ResourceRecord | null): number[] {
-  if (!department) return [];
-  const ids = String(department.ancestors || "")
-    .split(",")
-    .map((id) => Number(id))
-    .filter((id) => Number.isFinite(id) && id > 0);
-  ids.push(Number(department.id));
-  return Array.from(new Set(ids));
-}
-async function resolveLeaderDepartmentIds(
-  editing: ResourceRecord | null,
-  parentId: unknown,
-) {
-  if (editing) return departmentPathIds(editing).reverse();
-  const selectedParentId = Number(parentId || 0);
-  if (!selectedParentId) return [];
-  const departments = await listDepartmentsApi();
-  const parent =
-    departments.find((item) => Number(item.id) === selectedParentId) || null;
-  return departmentPathIds(parent).reverse();
-}
-function currentLeaderDepartmentId(
-  editing: ResourceRecord | null,
-  parentId: unknown,
-) {
-  return Number(editing?.id || parentId || 0);
-}
-interface ResourceOptions {
-  cascadeEnabled?: boolean;
-  /** Guard for the delete action (rows owned by the route-table sync). */
-  deleteDisabled?: (row: ResourceRecord) => boolean;
-  extraSearchFilters?: SearchFilterConfig[];
-  /**
-   * manage: the module is guarded by a single `${code}:manage` permission
-   * instead of the create/update/delete trio. Used where the backend route
-   * table declares one manage code for all three verbs.
-   */
-  manage?: boolean;
-  paged?: boolean;
-  rowActions?: RowAction[];
-  searchMode?: "auto" | "local" | "local-submit" | "none" | "submit";
-  /** Fields the keyword box matches (local search modes only). */
-  searchKeys?: readonly string[];
-  searchPlaceholder?: string;
-  sidePanel?: ComponentProps<typeof ResourceCrudPage>["sidePanel"];
-  statusFilterAfterExtra?: boolean;
-  statusSwitchDisabled?: (row: ResourceRecord) => boolean;
-  statusSwitchConfirm?: ComponentProps<typeof ResourceCrudPage>["statusSwitchConfirm"];
-  tree?: boolean;
-}
-
-interface ResourceConfig {
-  code: string;
-  columns: ColumnConfig[];
-  defaultValues?: Record<string, unknown>;
-  endpoint: string;
-  fields: FieldConfig[];
-  mapRecordValues?: (
-    values: Record<string, unknown>,
-    record: ResourceRecord,
-  ) => Record<string, unknown>;
-  mapSubmitValues?: (
-    values: Record<string, unknown>,
-    editing: ResourceRecord | null,
-  ) => Record<string, unknown>;
-  options?: ResourceOptions;
-  title: string;
-}
-
-/**
- * The config is produced per render (not at import) so a language switch
- * relabels an already-mounted page instead of showing the strings captured
- * when the module was first evaluated.
- */
-function resource(config: () => ResourceConfig) {
-  return function ResourcePage() {
-    const {
-      code,
-      columns,
-      defaultValues,
-      endpoint,
-      fields,
-      mapRecordValues,
-      mapSubmitValues,
-      options,
-      title,
-    } = useMemo(config, [config, i18n.language]);
-    const createCode = options?.manage ? `${code}:manage` : `${code}:create`;
-    const updateCode = options?.manage ? `${code}:manage` : `${code}:update`;
-    const deleteCode = options?.manage ? `${code}:manage` : `${code}:delete`;
-    return (
-      <ResourceCrudPage
-        cascadeEnabled={options?.cascadeEnabled}
-        columns={columns}
-        createCode={createCode}
-        deleteCode={deleteCode}
-        deleteDisabled={options?.deleteDisabled}
-        defaultValues={defaultValues}
-        endpoint={endpoint}
-        extraSearchFilters={options?.extraSearchFilters}
-        fields={fields}
-        mapRecordValues={mapRecordValues}
-        mapSubmitValues={mapSubmitValues}
-        paged={options?.paged}
-        rowActions={options?.rowActions}
-        searchMode={options?.searchMode}
-        searchKeys={options?.searchKeys}
-        searchPlaceholder={options?.searchPlaceholder}
-        sidePanel={options?.sidePanel}
-        statusFilterAfterExtra={options?.statusFilterAfterExtra}
-        statusSwitchDisabled={options?.statusSwitchDisabled}
-        statusSwitchConfirm={options?.statusSwitchConfirm}
-        title={title}
-        tree={options?.tree}
-        updateCode={updateCode}
-      />
-    );
-  };
-}
-export const DepartmentPage = resource(() => ({
-  title: i18n.t("system.org.department"),
-  endpoint: "/system/departments",
-  code: "system:department",
-  columns: [
-    {
-      title: i18n.t("system.org.departmentName"),
-      dataIndex: "name",
-      width: 220,
-      align: "left",
-    },
-    {
-      title: i18n.t("system.org.departmentCode"),
-      dataIndex: "code",
-      width: 120,
-    },
-    { title: i18n.t("system.org.leader"), dataIndex: "leaderName", width: 140 },
-    { title: i18n.t("common.sort"), dataIndex: "sort", width: 90 },
-    { title: i18n.t("common.status"), dataIndex: "enabled", width: 90 },
-    {
-      title: i18n.t("common.remark"),
-      dataIndex: "remark",
-      width: 220,
-    },
-    createdAtColumn(),
-  ],
-  fields: [
-    {
-      key: "parentId",
-      label: i18n.t("system.org.parentDepartment"),
-      type: "tree-select",
-      optionLoader: async ({ editing }) =>
-        selectableTreeRows(
-          await listDepartmentsApi(),
-          editing?.parentId ? [Number(editing.parentId)] : [],
-        ).map(({ row: item, disabled }) => ({
-          label: `${String(item.name)}${disabled ? ` · ${i18n.t("common.disabledOption")}` : ""}`,
-          parentId: Number(item.parentId || 0),
-          value: item.id,
-          disabled,
-        })),
-    },
-    {
-      key: "name",
-      label: i18n.t("system.org.departmentName"),
-      required: true,
-    },
-    { key: "code", label: i18n.t("system.org.departmentCode"), required: true },
-    {
-      key: "leaderUserId",
-      label: i18n.t("system.org.leader"),
-      type: "select",
-      allowClear: true,
-      optionDependencies: ["parentId"],
-      extra: i18n.t("system.org.leaderSearchPlaceholder"),
-      remoteSearch: true,
-      optionLoader: async ({ editing, keyword, values }) => {
-        const departmentIds = await resolveLeaderDepartmentIds(
-          editing,
-          values.parentId,
-        );
-        const currentLeaderId = Number(editing?.leaderUserId || 0);
-        if (!departmentIds.length)
-          return currentLeaderId
-            ? [
-                {
-                  disabled: true,
-                  label: `${String(editing?.leaderName || currentLeaderId)} · ${i18n.t("common.disabledOption")}`,
-                  value: currentLeaderId,
-                },
-              ]
-            : [];
-        const currentDepartmentId = currentLeaderDepartmentId(
-          editing,
-          values.parentId,
-        );
-        const results = await Promise.all(
-          departmentIds.map((departmentId) =>
-            listUsersApi({
-              departmentId,
-              keyword,
-              page: 1,
-              pageSize: 500,
-              enabled: true,
-            }),
-          ),
-        );
-        const users = new Map<number, ResourceRecord>();
-        results
-          .flatMap((result) => result.items)
-          .forEach((item) => users.set(Number(item.id), item));
-        const options: SelectOption[] = Array.from(users.values()).map((item) => {
-          const username = String(item.username || "");
-          const nickname = String(item.nickname || username || item.id);
-          const outsideCurrentDepartment =
-            Number(item.departmentId || 0) !== currentDepartmentId;
-          return {
-            className: outsideCurrentDepartment
-              ? "department-leader-option-outside-current"
-              : undefined,
-            label: nickname,
-            value: item.id,
-          };
-        });
-        // Current leader missing from the enabled search (disabled or moved):
-        // keep the reference visible and greyed so save does not drop it.
-        if (currentLeaderId && !users.has(currentLeaderId))
-          options.unshift({
-            className: undefined,
-            disabled: true,
-            label: `${String(editing?.leaderName || currentLeaderId)} · ${i18n.t("common.disabledOption")}`,
-            value: currentLeaderId,
-          });
-        return options;
-      },
-    },
-    sort(),
-    enabledField(),
-    {
-      key: "remark",
-      label: i18n.t("common.remark"),
-      type: "textarea",
-    },
-  ],
-  options: {
-    tree: true,
-    cascadeEnabled: true,
-    // Disabling a department cascades to its whole subtree server-side, and
-    // re-enabling the parent does not restore the children. The confirm names
-    // that blast radius before the operator commits.
-    statusSwitchConfirm: (record, nextChecked) =>
-      nextChecked ? null : i18n.t("system.org.disableCascadeHint", {
-        name: String(record.name ?? record.code ?? record.id),
-      }),
-    rowActions: [
-      {
-        icon: <Plus size={16} />,
-        label: i18n.t("system.org.addChild"),
-        createValues: (row: ResourceRecord) => ({ parentId: row.id }),
-      },
-    ],
-    searchMode: "local-submit",
-  },
-}));
-export const PositionPage = resource(() => ({
-  title: i18n.t("system.org.position"),
-  endpoint: "/system/positions",
-  code: "system:position",
-  columns: [
-    { title: i18n.t("system.org.positionName"), dataIndex: "name", width: 220 },
-    { title: i18n.t("system.org.positionCode"), dataIndex: "code", width: 180 },
-    { title: i18n.t("system.org.userCount"), dataIndex: "userCount", width: 100 },
-    { title: i18n.t("common.sort"), dataIndex: "sort", width: 90 },
-    { title: i18n.t("common.status"), dataIndex: "enabled", width: 90 },
-    { title: i18n.t("common.remark"), dataIndex: "remark", width: 260 },
-    createdAtColumn(),
-  ],
-  fields: [
-    { key: "name", label: i18n.t("system.org.positionName"), required: true },
-    { key: "code", label: i18n.t("system.org.positionCode"), required: true },
-    sort(),
-    enabledField(),
-    { key: "remark", label: i18n.t("common.remark"), type: "textarea" },
-  ],
-  options: {
-    paged: true,
-    searchMode: "submit",
-    // Disabling a position never detaches the members who already hold it, so
-    // the confirm names that non-effect instead of warning about a cascade.
-    statusSwitchConfirm: (record, nextChecked) =>
-      nextChecked
-        ? null
-        : i18n.t("system.org.positionDisableHint", {
-            name: String(record.name ?? record.code ?? record.id),
-            count: Number(record.userCount ?? 0),
-          }),
-  },
-}));
 const menuTypeLabels = (): Record<string, string> => ({
   directory: i18n.t("system.org.menuType.directory"),
   page: i18n.t("system.org.menuType.page"),
@@ -719,7 +399,7 @@ export const MenuPage = resource(() => ({
       dependencies: ["type"],
       visibleWhen: routeOnly,
     },
-    sort(),
+    sortField(),
     enabledField(),
     visible(),
   ],

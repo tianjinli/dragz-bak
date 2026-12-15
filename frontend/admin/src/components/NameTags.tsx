@@ -1,11 +1,7 @@
-import {
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useMemo, type ReactNode } from "react";
 import { Tag, Tooltip } from "antd";
+
+import { useTagOverflow } from "@/hooks/useTagOverflow";
 
 // Deterministic palette so a given value keeps the same colour across rows and
 // reloads. antd preset colours read well on both light surfaces.
@@ -50,52 +46,9 @@ export function NameTags({ value }: { value: unknown }): ReactNode {
       .map((name) => name.trim())
       .filter(Boolean);
   }, [value]);
-  const [visibleCount, setVisibleCount] = useState(names.length);
-  const containerRef = useRef<HTMLSpanElement>(null);
-  const measureRef = useRef<HTMLSpanElement>(null);
-
-  useLayoutEffect(() => {
-    const container = containerRef.current;
-    if (!container || !names.length) return;
-    const update = () => {
-      const availableWidth = container.clientWidth;
-      if (availableWidth <= 0) return;
-      const measured = Array.from(
-        measureRef.current?.children ?? [],
-      ) as HTMLElement[];
-      const gap = Number.parseFloat(getComputedStyle(container).columnGap) || 0;
-      const widths = names.map(
-        (_, index) => measured[index]?.getBoundingClientRect().width ?? 0,
-      );
-      const fullWidth =
-        widths.reduce((total, width) => total + width, 0) +
-        gap * (names.length - 1);
-      if (fullWidth <= availableWidth) {
-        setVisibleCount(names.length);
-        return;
-      }
-      let usedWidth = 0;
-      let count = 0;
-      for (const width of widths) {
-        const overflowWidth =
-          measured[names.length + count]?.getBoundingClientRect().width ?? 0;
-        const nextWidth =
-          usedWidth +
-          (count > 0 ? gap : 0) +
-          width +
-          gap +
-          overflowWidth;
-        if (nextWidth > availableWidth) break;
-        usedWidth += (count > 0 ? gap : 0) + width;
-        count += 1;
-      }
-      setVisibleCount(count);
-    };
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(container);
-    return () => observer.disconnect();
-  }, [names]);
+  const { visibleCount, containerRef, measureRef } = useTagOverflow(
+    names.length,
+  );
 
   if (!names.length) return "—";
   const shownCount = Math.min(visibleCount, names.length);

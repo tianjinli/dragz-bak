@@ -65,7 +65,7 @@ vi.mock('@/stores/preferences', () => ({
 // callbacks so antd Popover/Tooltip overlays actually mount under jsdom).
 vi.mock('@/components/Page', () => ({ Page: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 
-import { MenuPage } from './organization';
+import { MenuPage } from './menus';
 
 async function flushPendingUi() {
   await new Promise((resolve) => setTimeout(resolve, 50));
@@ -670,5 +670,21 @@ describe('MenuPage search and path links', () => {
     await waitFor(() =>
       expect(within(routePathItem).queryByText(/http:\/\/|https:\/\//)).toBeInTheDocument(),
     );
+  });
+});
+
+describe('MenuPage create defaults', () => {
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  it('seeds the sort field with 0 like the other resource pages', async () => {
+    apiMocks.listResourceApi.mockResolvedValue([]);
+
+    render(<StrictMode><MenuPage /></StrictMode>);
+    fireEvent.click(await screen.findByRole('button', { name: '新增' }));
+
+    await waitFor(() => expect(document.getElementById('sort')).toHaveValue(0));
   });
 });

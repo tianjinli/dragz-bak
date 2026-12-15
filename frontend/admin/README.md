@@ -103,6 +103,16 @@ for the other switches see `Props` (`tree`, `paged`, `cascadeStatus`, `loadDetai
 It builds in pagination, the search area, the toolbar, row actions (`TableActionGroup` with overflow collapse),
 the create/edit drawer (`FormDrawer`) and permission-code-driven button visibility. What's left on the page is just column definitions and form fields.
 
+## Disabled states
+
+A disabled item in a list and a disabled item in a control are **not the same thing**: the list has to
+stay readable so history can be traced, while a control has to block mis-selection. The full spec lives
+in [docs/DISABLED_STATES.md](docs/DISABLED_STATES.md).
+
+Three things to remember: render the status column with `Tag` (don't hand-roll it); suffix disabled
+options with ` · Inactive`; echo historical values through `selectableRows` / `optionFallback` and never
+`filter` them out.
+
 ## Access control
 
 Only an imperative check is provided; there is no declarative wrapper component such as `<Auth>`:

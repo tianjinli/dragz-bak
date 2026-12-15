@@ -190,9 +190,8 @@ vi.mock('@/components/TablePanel', () => ({
 import {
   isCurrentSession,
   OnlineUserPage,
-  OperationLogPage,
   selectableTokenKeys,
-} from './security';
+} from './online-users';
 
 describe('token selection guards', () => {
   const rows = [
@@ -400,102 +399,5 @@ describe('OnlineUserPage', () => {
     await waitFor(() =>
       expect(apiMocks.revokeSessionsBatchApi).toHaveBeenCalledWith([22]),
     );
-  });
-});
-
-describe('OperationLogPage', () => {
-  afterEach(() => {
-    cleanup();
-    vi.clearAllMocks();
-    apiMocks.detailRow = null;
-  });
-
-  it('shows the localized module/action/ip/location/duration/result columns', async () => {
-    apiMocks.listOperationLogOptionsApi.mockResolvedValue({
-      modules: [{ value: 'system.user', label: '用户管理' }],
-      actions: [{ value: 'create', label: '新增' }],
-    });
-    apiMocks.listOperationLogsApi.mockResolvedValue({ items: [], total: 0 });
-
-    render(
-      <StrictMode>
-        <OperationLogPage />
-      </StrictMode>,
-    );
-
-    await waitFor(() => {
-      const titles = screen.getByTestId('column-titles').textContent ?? '';
-      for (const title of [
-        '操作时间',
-        '账号',
-        '所属模块',
-        '操作类型',
-        'IP 地址',
-        'IP 归属地',
-        '耗时(ms)',
-        '结果',
-      ]) {
-        expect(titles).toContain(title);
-      }
-      expect(titles).not.toContain('操作对象');
-      expect(screen.getByText('filter-module-select')).toBeTruthy();
-      expect(screen.getByText('filter-action-select')).toBeTruthy();
-      expect(screen.getByText('filter-ip')).toBeTruthy();
-      expect(screen.getByText('filter-success-select')).toBeTruthy();
-    });
-  });
-
-  it('opens detail without operation content and ends with the result tag', async () => {
-    apiMocks.detailRow = {
-      id: 12,
-      userId: 7,
-      username: 'alice',
-      createdAt: '2026-03-06T01:00:00Z',
-      moduleLabel: '用户管理',
-      actionLabel: '修改',
-      operationContent: '编辑用户',
-      permission: 'system:user:update',
-      path: '/api/system/users/7',
-      method: 'PUT',
-      before: {},
-      after: { nickname: 'Alice' },
-      userAgent:
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/157.0.0.0 Safari/537.36',
-      success: true,
-      statusCode: 200,
-      ip: '10.0.0.8',
-      location: '中国 广东 深圳',
-    };
-    apiMocks.listOperationLogOptionsApi.mockResolvedValue({ modules: [], actions: [] });
-    apiMocks.listOperationLogsApi.mockResolvedValue({ items: [], total: 0 });
-
-    render(
-      <StrictMode>
-        <OperationLogPage />
-      </StrictMode>,
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: '操作详情' }));
-
-    await waitFor(() => {
-      expect(screen.queryByText('操作内容')).toBeNull();
-      expect(screen.queryByText('编辑用户')).toBeNull();
-      expect(screen.queryByText('操作对象')).toBeNull();
-      expect(screen.getByText('用户管理')).toBeTruthy();
-      expect(screen.getByText('修改')).toBeTruthy();
-      expect(screen.getByText('变更后')).toBeTruthy();
-      expect(screen.queryByText('变更前')).toBeNull();
-      expect(screen.getByText('10.0.0.8')).toBeTruthy();
-      expect(screen.getByText('中国 广东 深圳')).toBeTruthy();
-      expect(screen.getByText('成功')).toBeTruthy();
-      expect(screen.getByText('技术信息')).toBeTruthy();
-      expect(screen.queryByText('system:user:update')).toBeNull();
-    });
-
-    fireEvent.click(screen.getByText('技术信息'));
-    await waitFor(() => {
-      expect(screen.getByText('system:user:update')).toBeTruthy();
-      expect(screen.getByText(/Chrome 157/)).toBeTruthy();
-    });
   });
 });

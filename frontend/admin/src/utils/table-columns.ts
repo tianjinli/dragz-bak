@@ -215,3 +215,35 @@ export function normalizeListColumns<T>(columns: TableColumnsType<T>): TableColu
     }),
   );
 }
+
+/** Row class for a disabled entity in a list (see docs/DISABLED_STATES.md). */
+export const LIST_ROW_DISABLED_CLASS = 'list-row-disabled';
+
+/**
+ * A row is disabled when its `enabled` field is exactly `false`. Missing counts
+ * as enabled, the same rule as `isEnabled` in ResourceCrudPage: legacy rows that
+ * predate the flag must not be greyed out.
+ */
+export function isDisabledRow(record: unknown): boolean {
+  if (!record || typeof record !== 'object') return false;
+  return (record as { enabled?: unknown }).enabled === false;
+}
+
+/** `rowClassName` for list tables: de-emphasise without hiding. */
+export function listRowClassName(record: unknown): string | undefined {
+  return isDisabledRow(record) ? LIST_ROW_DISABLED_CLASS : undefined;
+}
+
+/**
+ * Checkbox props that block a disabled row from being batch-selected, mirroring
+ * the locked-session pattern in `pages/system/security.tsx`: `disabled` alone
+ * still lets shift-range click the cell, so the pointer is turned off as well,
+ * and the tooltip explains why the box cannot be ticked.
+ */
+export function disabledRowCheckboxProps(
+  record: unknown,
+  hint: string,
+): { disabled: true; style: { pointerEvents: 'none' }; title: string } | undefined {
+  if (!isDisabledRow(record)) return undefined;
+  return { disabled: true, style: { pointerEvents: 'none' }, title: hint };
+}

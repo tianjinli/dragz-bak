@@ -104,6 +104,14 @@ src/
 它内置了分页、搜索区、工具栏、行操作（`TableActionGroup` 溢出折叠）、
 新增/编辑抽屉（`FormDrawer`）和权限码驱动的按钮显隐。页面里只剩列定义和表单字段。
 
+## 禁用态
+
+列表里的停用项和其他控件里的停用项**不是一种东西**：列表要让人看清历史、能追溯，控件要阻断误选。
+完整规范见 [docs/DISABLED_STATES_CN.md](docs/DISABLED_STATES_CN.md)。
+
+速记三条：状态列用 `Tag`（不手写）；下拉禁用项带 ` · 已停用` 后缀；历史值走
+`selectableRows` / `optionFallback` 回显，禁止 `filter` 掉。
+
 ## 权限控制
 
 只提供一个命令式判断，没有 `<Auth>` 之类的声明式包装组件：

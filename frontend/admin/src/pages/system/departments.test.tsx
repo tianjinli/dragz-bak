@@ -45,7 +45,7 @@ vi.stubGlobal('ResizeObserver', ResizeObserverMock);
 vi.mock('@/components/Page', () => ({ Page: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 
 import { useSystemConfigStore } from '@/stores/system-config';
-import { DepartmentPage, MenuPage, PositionPage } from './organization';
+import { DepartmentPage } from './departments';
 
 const departments = [
   { id: 1, parentId: 0, name: '总公司', code: 'HQ', ancestors: '', remark: '集团总部', leaderUserId: 11, leaderName: '张三', sort: 0, enabled: true, createdAt: '2026-11-19T18:19:01.2+08:00' },
@@ -238,51 +238,5 @@ describe('DepartmentPage edit drawer', () => {
     fireEvent.click(resetButton);
     await waitFor(() => expect(rows().length).toBe(2));
     expect(apiMocks.listResourceApi.mock.calls.length).toBe(callsAfterLoad);
-  });
-});
-
-describe('PositionPage search', () => {
-  afterEach(cleanup);
-
-  it('renders positions as table rows', async () => {
-    apiMocks.listResourceApi.mockResolvedValue({ items: [{ id: 1, name: '工程师', code: 'ENG', userCount: 3, sort: 1, enabled: true, remark: '研发' }], total: 1 });
-
-    const { container } = render(<StrictMode><PositionPage /></StrictMode>);
-
-    await waitFor(() => expect(container.querySelector('.ant-table-tbody tr.ant-table-row')).not.toBeNull());
-    expect(container.querySelector('.ant-table-tbody tr.ant-table-row')!.textContent).toContain('工程师');
-    expect(container.querySelector('.ant-table-thead')!.textContent).toContain('岗位名称');
-    expect(apiMocks.listResourceApi).toHaveBeenCalledWith('/system/positions', expect.objectContaining({ keyword: '', page: 1, pageSize: 20 }));
-  });
-
-  it('submits keyword only when clicking query', async () => {
-    apiMocks.listResourceApi.mockResolvedValue({ items: [], total: 0 });
-
-    render(<StrictMode><PositionPage /></StrictMode>);
-    await waitFor(() => expect(apiMocks.listResourceApi).toHaveBeenCalledWith('/system/positions', expect.objectContaining({ keyword: '', page: 1, pageSize: 20 })));
-    const callsAfterLoad = apiMocks.listResourceApi.mock.calls.length;
-
-    fireEvent.change(screen.getByPlaceholderText('名称或编码'), { target: { value: 'dev' } });
-    expect(apiMocks.listResourceApi.mock.calls.length).toBe(callsAfterLoad);
-
-    fireEvent.click(screen.getByRole('button', { name: /查\s*询/ }));
-    await waitFor(() => expect(apiMocks.listResourceApi).toHaveBeenLastCalledWith('/system/positions', expect.objectContaining({ keyword: 'dev', page: 1, pageSize: 20 })));
-  });
-});
-
-
-describe('MenuPage create defaults', () => {
-  afterEach(() => {
-    cleanup();
-    vi.clearAllMocks();
-  });
-
-  it('seeds the sort field with 0 like the other resource pages', async () => {
-    apiMocks.listResourceApi.mockResolvedValue([]);
-
-    render(<StrictMode><MenuPage /></StrictMode>);
-    fireEvent.click(await screen.findByRole('button', { name: '新增' }));
-
-    await waitFor(() => expect(document.getElementById('sort')).toHaveValue(0));
   });
 });

@@ -97,7 +97,7 @@ vi.mock('@/components/DataTablePage', () => ({
   },
 }));
 
-import { MyMessagesPage } from './content';
+import { MyMessagesPage } from './my-messages';
 
 describe('MyMessagesPage', () => {
   afterEach(() => {

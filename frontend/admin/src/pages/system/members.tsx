@@ -10,7 +10,6 @@ import {
   Select,
   Space,
   Switch,
-  Tag,
   Tooltip,
   TreeSelect,
   message,
@@ -28,6 +27,7 @@ import {
 } from '@/api/lifecycle';
 import { listDepartmentsApi, listPositionsApi, listRolesApi, storageFileContentUrl, type ResourceRecord } from '@/api/system';
 import { FormDrawer } from '@/components/FormDrawer';
+import { EntityTags } from '@/components/EntityTags';
 import { FilePreviewOverlay } from '@/components/FilePreviewOverlay';
 import { ValidatedFormItem } from '@/components/FormItemLabel';
 import { UserAvatarCell } from '@/components/UserAvatar';
@@ -41,6 +41,7 @@ import {
   isEnabled,
   reparentOrphanRows,
   selectableRows,
+  selectableTagRender,
   selectableTreeRows,
   type SelectOption,
 } from '@/components/ResourceCrudPage';
@@ -609,14 +610,7 @@ export function MemberPage() {
                 width: 220,
                 render: (_: unknown, row: Member) => {
                   const names = row.roleNames?.length ? row.roleNames : row.roleCodes;
-                  if (!names.length) return '—';
-                  return (
-                    <Space size={4} wrap>
-                      {names.map((name) => (
-                        <Tag key={name}>{name}</Tag>
-                      ))}
-                    </Space>
-                  );
+                  return <EntityTags items={names.map((name) => ({ name }))} />;
                 },
               },
               {
@@ -757,6 +751,21 @@ export function MemberPage() {
                             opt.value === adminRoleId),
                       }))}
                       maxTagCount="responsive"
+                      // Status-disabled roles may be dropped (kept-but-removable),
+                      // but the built-in admin role is pinned while the switch is
+                      // on — suppress its × so it can't be "removed" just to be
+                      // re-added by pinAdminRole on the next change.
+                      tagRender={(props) =>
+                        selectableTagRender(
+                          props,
+                          (value) =>
+                            !(
+                              adminOn &&
+                              typeof adminRoleId === 'number' &&
+                              Number(value) === adminRoleId
+                            ),
+                        )
+                      }
                       onChange={(next: number[]) => {
                         editForm.setFieldsValue({ roleIds: pinAdminRole(next, adminOn) });
                       }}
@@ -783,6 +792,7 @@ export function MemberPage() {
                 mode="multiple"
                 options={positionOptions}
                 maxTagCount="responsive"
+                tagRender={selectableTagRender}
               />
             </ValidatedFormItem>
           </Form>

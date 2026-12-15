@@ -2,8 +2,12 @@ import { render } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
 import {
+  LIST_ROW_DISABLED_CLASS,
+  disabledRowCheckboxProps,
   getColumnKey,
   isActionsColumn,
+  isDisabledRow,
+  listRowClassName,
   normalizeListColumns,
   toAntdColumnFixed,
   withStableColumnKeys,
@@ -188,5 +192,32 @@ describe('toAntdColumnFixed', () => {
     expect(toAntdColumnFixed('left')).toBe('start');
     expect(toAntdColumnFixed('right')).toBe('end');
     expect(toAntdColumnFixed(true)).toBe('start');
+  });
+});
+
+describe('disabled rows', () => {
+  it('treats only enabled === false as disabled', () => {
+    expect(isDisabledRow({ enabled: false })).toBe(true);
+    expect(isDisabledRow({ enabled: true })).toBe(false);
+    // Legacy rows predate the flag; missing must not grey them out.
+    expect(isDisabledRow({ id: 1 })).toBe(false);
+    expect(isDisabledRow({ enabled: null })).toBe(false);
+    expect(isDisabledRow(null)).toBe(false);
+    expect(isDisabledRow('row')).toBe(false);
+  });
+
+  it('adds the row class only for disabled rows', () => {
+    expect(listRowClassName({ enabled: false })).toBe(LIST_ROW_DISABLED_CLASS);
+    expect(listRowClassName({ enabled: true })).toBeUndefined();
+  });
+
+  it('blocks the checkbox and keeps the reason in the title', () => {
+    expect(disabledRowCheckboxProps({ enabled: true }, '已停用')).toBeUndefined();
+    expect(disabledRowCheckboxProps({ enabled: false }, '已停用，不可批量操作')).toEqual({
+      disabled: true,
+      // `disabled` alone still lets a shift-range click toggle the cell.
+      style: { pointerEvents: 'none' },
+      title: '已停用，不可批量操作',
+    });
   });
 });

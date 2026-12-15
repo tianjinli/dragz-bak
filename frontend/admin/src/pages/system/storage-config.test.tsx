@@ -72,7 +72,7 @@ vi.mock('@/components/Page', () => ({
   Page: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
-import { StorageConfigPage } from './settings';
+import { StorageConfigPage } from './storage-config';
 
 describe('StorageConfigPage', () => {
   afterEach(() => {
