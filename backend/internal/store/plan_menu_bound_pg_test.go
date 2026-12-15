@@ -49,11 +49,34 @@ func TestPlanMenuBoundExcludesPlatformConsole(t *testing.T) {
 	if got[1] || got[2] || got[3] {
 		t.Fatalf("platform console leaked into the bound: %v", bound)
 	}
-	// The bound page, its button, and the ancestor that makes the tree render.
+	// The bound page, its explicitly bound button, and the ancestor that makes
+	// the tree render.
 	for _, want := range []uint64{4, 5, 6} {
 		if !got[want] {
 			t.Fatalf("bound %v is missing %d", bound, want)
 		}
+	}
+
+	// A button under a bound page is NOT implied: only explicit rows count.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM sys_plan_menu WHERE plan_id = 1`); err != nil {
+		t.Fatalf("clear binding: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO sys_plan_menu (plan_id, menu_id) VALUES (1, 5)`); err != nil {
+		t.Fatalf("bind page only: %v", err)
+	}
+	explicit, err := resolveMenuBound(ctx, tx, 1)
+	if err != nil {
+		t.Fatalf("resolve explicit: %v", err)
+	}
+	explicitGot := make(map[uint64]bool, len(explicit))
+	for _, id := range explicit {
+		explicitGot[id] = true
+	}
+	if explicitGot[6] {
+		t.Fatalf("unbound button leaked into the bound: %v", explicit)
+	}
+	if !explicitGot[4] || !explicitGot[5] {
+		t.Fatalf("bound page or ancestor missing: %v", explicit)
 	}
 
 	// A plan that binds only platform rows has no legal roots left: the
@@ -69,9 +92,18 @@ func TestPlanMenuBoundExcludesPlatformConsole(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolve fallback: %v", err)
 	}
+	fallbackGot := make(map[uint64]bool, len(fallback))
 	for _, id := range fallback {
 		if id == 1 || id == 2 || id == 3 {
 			t.Fatalf("platform console leaked through the fallback: %v", fallback)
+		}
+		fallbackGot[id] = true
+	}
+	// The fallback keeps the historical page-to-descendants expansion, so the
+	// built-in tenant page still brings its button.
+	for _, want := range []uint64{4, 5, 6} {
+		if !fallbackGot[want] {
+			t.Fatalf("fallback %v is missing %d", fallback, want)
 		}
 	}
 }
@@ -145,7 +177,7 @@ func setupPlanBoundProbe(t *testing.T, ctx context.Context, tx *Tx) {
 		   (5, 4, 'page',      '成员管理', 'system_member'),
 		   (6, 5, 'button',    '成员查询', 'system:member:query')`,
 		`SELECT setval('sys_menu_id_seq', 6)`,
-		`INSERT INTO sys_plan_menu (plan_id, menu_id) VALUES (1, 2), (1, 5)`,
+		`INSERT INTO sys_plan_menu (plan_id, menu_id) VALUES (1, 2), (1, 5), (1, 6)`,
 	} {
 		if _, err := tx.ExecContext(ctx, statement); err != nil {
 			t.Fatalf("setup %q: %v", statement, err)

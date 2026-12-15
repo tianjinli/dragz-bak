@@ -21,9 +21,6 @@ func TestStaleRoleMenuIDsKeepsLiveUnpickableGrants(t *testing.T) {
 	}
 	defer func() { _ = db.Close() }()
 
-	mock.ExpectQuery("SELECT menu_id FROM sys_role_menu").
-		WithArgs(uint64(9)).
-		WillReturnRows(sqlmock.NewRows([]string{"menu_id"}).AddRow(uint64(1)).AddRow(uint64(2)).AddRow(uint64(3)))
 	columns := []string{
 		"id", "parent_id", "type", "name", "code", "route_path", "component", "redirect",
 		"icon", "method", "path", "managed", "sort", "enabled", "created_at", "visible",
@@ -35,7 +32,7 @@ func TestStaleRoleMenuIDsKeepsLiveUnpickableGrants(t *testing.T) {
 	)
 
 	assignable := []sqlcstore.ListAssignableMenuResourcesRow{{ID: 1}}
-	got, err := staleRoleMenuIDs(context.Background(), sqlcstore.New(db), 9, assignable)
+	got, err := staleRoleMenuIDs(context.Background(), sqlcstore.New(db), []uint64{1, 2, 3}, assignable)
 	if err != nil {
 		t.Fatalf("staleRoleMenuIDs: %v", err)
 	}

@@ -289,13 +289,9 @@ func assignableGrantRows(rows []sqlcstore.ListAssignableMenuResourcesRow) []sqlc
 func staleRoleMenuIDs(
 	ctx context.Context,
 	q *sqlcstore.Queries,
-	roleID uint64,
+	existing []uint64,
 	assignable []sqlcstore.ListAssignableMenuResourcesRow,
 ) ([]uint64, error) {
-	existing, err := q.ListRoleMenuIDs(ctx, roleID)
-	if err != nil {
-		return nil, err
-	}
 	liveRows, err := q.ListMenuResources(ctx)
 	if err != nil {
 		return nil, err
@@ -411,6 +407,11 @@ func (authority grantAuthority) checkDataScope(grants RoleGrants) error {
 	}
 	switch grants.DataScope {
 	case DataScopeAll:
+		// A tenant administrator holds the built-in ALL-scope role; refusing
+		// ALL here would stop it from delegating the scope it already has.
+		if authority.scope.All {
+			return nil
+		}
 		return fmt.Errorf("%w: data scope ALL", ErrScopeEscalation)
 	case DataScopeCustom:
 		for _, departmentID := range distinctIDs(grants.DepartmentIDs) {
@@ -524,6 +525,23 @@ func (r *AuthRepository) AssertPositionsAssignable(ctx context.Context, position
 	return nil
 }
 
+// addedGrantMenuIDs returns the menu ids in selected that the role does not
+// already hold. Only these count as a new grant when checking the caller's
+// permission ceiling; re-saving an existing grant is not an escalation.
+func addedGrantMenuIDs(selected, existing []uint64) map[uint64]struct{} {
+	held := make(map[uint64]struct{}, len(existing))
+	for _, id := range existing {
+		held[id] = struct{}{}
+	}
+	added := make(map[uint64]struct{}, len(selected))
+	for _, id := range selected {
+		if _, ok := held[id]; !ok {
+			added[id] = struct{}{}
+		}
+	}
+	return added
+}
+
 // SaveRoleGrants replaces the whole grant set in one transaction. The built-in super administrator is refused with ErrProtected.
 func (r *AuthRepository) SaveRoleGrants(ctx context.Context, grants RoleGrants) error {
 	isSystem, err := r.queries.GetRoleIsSystem(ctx, int64(grants.RoleID))
@@ -558,7 +576,11 @@ func (r *AuthRepository) SaveRoleGrants(ctx context.Context, grants RoleGrants) 
 	if err != nil {
 		return err
 	}
-	stale, err := staleRoleMenuIDs(ctx, q, grants.RoleID, assignable)
+	existing, err := q.ListRoleMenuIDs(ctx, grants.RoleID)
+	if err != nil {
+		return err
+	}
+	stale, err := staleRoleMenuIDs(ctx, q, existing, assignable)
 	if err != nil {
 		return err
 	}
@@ -586,12 +608,10 @@ func (r *AuthRepository) SaveRoleGrants(ctx context.Context, grants RoleGrants) 
 	// Same rule for the button codes: a newly granted set may not exceed what
 	// the caller holds. Preserved rows are grandfathered — refusing to edit a
 	// role because it already holds a code the caller lacks would be a dead
-	// end, not an escalation.
+	// end, not an escalation. Only ids that were not already granted count as
+	// new, so re-saving the existing set keeps working.
 	if !authority.unrestricted {
-		requested := make(map[uint64]struct{}, len(selected))
-		for _, menuID := range selected {
-			requested[menuID] = struct{}{}
-		}
+		requested := addedGrantMenuIDs(selected, existing)
 		codes, err := boundPermissionCodes(ctx, tx, requested)
 		if err != nil {
 			return err
@@ -650,6 +670,19 @@ func (r *AuthRepository) ListMenuResources(ctx context.Context, superAdmin bool)
 	return items, nil
 }
 
+// grantableByAuthority reports whether a menu row is inside the caller's own
+// permission range. Permission checks only read button codes, so pages and
+// directories are always grantable; a button needs its code among the codes
+// the caller holds. Unrestricted callers (super administrators, internal
+// maintenance without an actor) may grant everything.
+func grantableByAuthority(menuType, code string, authority grantAuthority) bool {
+	if authority.unrestricted || menuType != "button" {
+		return true
+	}
+	_, ok := authority.codes[code]
+	return ok
+}
+
 // ListAssignableMenuResources returns the menus an operator may bind to a role
 // or a plan: live rows whose owning plugin is enabled. Disabled menus and menus
 // left behind by a disabled plugin are never offered to a picker. Plan bounds
@@ -660,8 +693,16 @@ func (r *AuthRepository) ListAssignableMenuResources(ctx context.Context, superA
 		return nil, err
 	}
 	var bound map[uint64]struct{}
+	authority := grantAuthority{unrestricted: true}
 	if !superAdmin {
 		bound, err = r.requestMenuBound(ctx)
+		if err != nil {
+			return nil, err
+		}
+		// Delegation stops at the caller's own permission codes: SaveRoleGrants
+		// refuses a button the caller does not hold, so the picker must not
+		// offer it either. Non-button rows carry no permission code.
+		authority, err = r.resolveGrantAuthority(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -672,6 +713,9 @@ func (r *AuthRepository) ListAssignableMenuResources(ctx context.Context, superA
 			if _, ok := bound[uint64(row.ID)]; !ok {
 				continue
 			}
+		}
+		if !grantableByAuthority(row.Type, row.Code, authority) {
+			continue
 		}
 		items = append(items, MenuResource{
 			ID: uint64(row.ID), ParentID: row.ParentID, Type: row.Type, Name: row.Name, Code: row.Code,

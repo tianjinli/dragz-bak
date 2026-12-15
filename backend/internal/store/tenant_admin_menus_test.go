@@ -111,14 +111,16 @@ func TestSyncTenantAdminRoleMenusAllowlistAgainstPostgres(t *testing.T) {
 		   (71, 70, 'page', '租户', 'platform_tenants'),
 		   (73, 20, 'page', '成员管理', 'system_member')`,
 		`INSERT INTO sys_menu (id, parent_id, type, name, code) VALUES
-		   (160, 73, 'button', '查询成员', 'system:member:query')`,
+		   (160, 73, 'button', '查询成员', 'system:member:query'),
+		   (161, 73, 'button', '删除成员', 'system:member:delete')`,
 		`INSERT INTO sys_role (id, tenant_id, code) VALUES (9, 2, 'tenant_admin')`,
 		`INSERT INTO sys_role_menu (tenant_id, role_id, menu_id) VALUES
 		   (2, 9, 11), (2, 9, 14), (2, 9, 15), (2, 9, 73), (2, 9, 71)`,
-		// Plan 5 is bound to two pages: 角色管理 and 成员管理. The bound must
-		// expand to their buttons and ancestor directories, and must not leak
-		// the sibling pages under either directory.
-		`INSERT INTO sys_plan_menu (plan_id, menu_id) VALUES (5, 14), (5, 73)`,
+		// Plan 5 explicitly binds two pages (角色管理, 成员管理) and one button
+		// under 成员管理. The bound adds ancestor directories for tree shape,
+		// must not leak sibling pages, and must not imply the unbound sibling
+		// button 161.
+		`INSERT INTO sys_plan_menu (plan_id, menu_id) VALUES (5, 14), (5, 73), (5, 160)`,
 		`INSERT INTO sys_tenant_subscription (tenant_id, plan_id, status) VALUES (2, 5, 'active')`,
 	} {
 		if _, err := tx.ExecContext(ctx, statement); err != nil {
@@ -147,6 +149,7 @@ WHERE rm.role_id = 9 AND m.code = $1`, code).Scan(&n); err != nil {
 
 	assertGranted("system_member", true)
 	assertGranted("system:member:query", true)
+	assertGranted("system:member:delete", false) // unbound button stays out
 	assertGranted("system_role", true)
 	assertGranted("organization", true) // ancestor of role/dept pages
 	assertGranted("settings", true)     // ancestor of system_member since migration 069

@@ -1,4 +1,11 @@
 -- name: StmtWithSysMenu
+-- A plan binding is explicit: only the menu rows in sys_plan_menu are
+-- authorized, plus the ancestors that make the tree renderable (so a bound
+-- button pulls in the page that owns it). Descendants are NOT implied — a
+-- button the operator left unchecked must stay outside the bound even when its
+-- parent page is bound. The fallback branch (a plan with no binding rows at
+-- all) keeps the historical page-to-descendants expansion so the built-in
+-- tenant_admin pages still bring their buttons.
 WITH RECURSIVE
 platform_tree AS (
   SELECT id FROM sys_menu WHERE code = 'platform' AND deleted_at IS NULL
@@ -21,28 +28,32 @@ fallback_roots AS (
     AND m.id NOT IN (SELECT id FROM platform_tree)
     AND NOT EXISTS (SELECT 1 FROM plan_roots)
 ),
-roots AS (
+plan_ancestors AS (
   SELECT id, parent_id FROM plan_roots
   UNION
-  SELECT id, parent_id FROM fallback_roots
+  SELECT m.id, m.parent_id FROM sys_menu m
+  INNER JOIN plan_ancestors a ON m.id = a.parent_id
+  WHERE m.deleted_at IS NULL AND a.parent_id <> 0
 ),
-descendants AS (
-  SELECT id, parent_id FROM roots
+fallback_descendants AS (
+  SELECT id, parent_id FROM fallback_roots
   UNION
   SELECT m.id, m.parent_id FROM sys_menu m
-  INNER JOIN descendants d ON m.parent_id = d.id
+  INNER JOIN fallback_descendants d ON m.parent_id = d.id
   WHERE m.deleted_at IS NULL
 ),
-ancestors AS (
-  SELECT id, parent_id FROM roots
+fallback_ancestors AS (
+  SELECT id, parent_id FROM fallback_roots
   UNION
   SELECT m.id, m.parent_id FROM sys_menu m
-  INNER JOIN ancestors a ON m.id = a.parent_id
+  INNER JOIN fallback_ancestors a ON m.id = a.parent_id
   WHERE m.deleted_at IS NULL AND a.parent_id <> 0
 )
-SELECT id FROM descendants
+SELECT id FROM plan_ancestors
 UNION
-SELECT id FROM ancestors
+SELECT id FROM fallback_descendants
+UNION
+SELECT id FROM fallback_ancestors
 
 -- name: openPlanIDSelectSysTenantSubscription
 SELECT plan_id FROM sys_tenant_subscription

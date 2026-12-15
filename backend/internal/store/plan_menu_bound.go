@@ -17,8 +17,10 @@ import (
 // pages instead of losing every menu.
 //
 // Roots are the plan's own bindings — every live row, buttons included.
-// Descendants expand the children of a bound page; ancestors make the tree
-// renderable and pull in the page that owns a bound button.
+// The binding is explicit: bound rows stay as submitted (no descendant
+// expansion), while ancestors make the tree renderable and pull in the page
+// that owns a bound button. Only the built-in fallback (a plan with no rows at
+// all) expands descendants so its page codes keep their buttons.
 //
 // The `platform` subtree is excluded from every branch. Those pages are the
 // platform console (menus, dictionaries, translations, configs, plugins, jobs),
