@@ -1,5 +1,6 @@
 import { ListPagePanel } from "@/components/ListPagePanel";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   Button,
   Card,
@@ -8,7 +9,6 @@ import {
   Segmented,
   Select,
   Spin,
-  Switch,
   Tabs,
   Tooltip,
   message,
@@ -29,12 +29,12 @@ import {
 } from "@/utils/config-form-validation";
 import { SwitchSettingRow } from "@/components/SwitchSettingRow";
 import { StorageConfigPage } from "./storage-config";
+import { MailConfigPage } from "./mail-config";
 
 /** Config groups shown under each 配置管理 tab.
  * Basic site identity lives on 租户设置; security policy stays platform-only. */
 const CONFIG_TAB_GROUPS = {
   website: ["security"],
-  mail: ["mail"],
 } as const;
 
 const CONFIG_GROUP_LABELS: Record<string, string> = {
@@ -185,7 +185,6 @@ function ConfigField({
   const fieldExtra = configExtraKey
     ? t(configExtraKey, configExtraValues)
     : undefined;
-  const maskedSecret = /^\*+$/.test(value);
   const selectOptions = CONFIG_SELECT_OPTIONS[key];
   const segmentedOptions = CONFIG_SEGMENTED_OPTIONS[key];
   const controlStatus = error ? ("error" as const) : undefined;
@@ -311,12 +310,7 @@ function ConfigField({
         id={inputId}
         status={controlStatus}
         value={value}
-        visibilityToggle={value !== "" && !maskedSecret}
-        onClick={() => {
-          // A masked placeholder is not a real value; clear it on first click
-          // so typing replaces it instead of appending to the asterisks.
-          if (maskedSecret) onChange("");
-        }}
+        visibilityToggle={value !== ""}
         onChange={(event) => onChange(event.target.value)}
       />
     );
@@ -451,10 +445,7 @@ function ConfigFormPanel({
     setSaving(true);
     try {
       for (const key of dirtyKeys) {
-        const row = items.find((item) => String(item.key) === key);
         const value = values[key] ?? "";
-        // A secret left untouched or cleared stays encrypted server-side.
-        if (row && isSecretConfig(row) && (!value || value === "********")) continue;
         await updateConfigApi(key, value);
         savedValuesRef.current = { ...savedValuesRef.current, [key]: value };
       }
@@ -529,9 +520,28 @@ function ConfigFormPanel({
   );
 }
 
+type ConfigTab = "website" | "mail" | "storage";
+
+function parseConfigTab(value: string | null): ConfigTab {
+  return value === "mail" || value === "storage" ? value : "website";
+}
+
 export function ConfigPage() {
   const { t } = useTranslation();
-  const [activeTab, setActiveTab] = useState<"website" | "mail" | "storage">("website");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [activeTab, setActiveTabState] = useState<ConfigTab>(() =>
+    parseConfigTab(searchParams.get("tab")),
+  );
+  const setActiveTab = useCallback(
+    (key: ConfigTab) => {
+      setActiveTabState(key);
+      const next = new URLSearchParams(searchParams);
+      if (key === "website") next.delete("tab");
+      else next.set("tab", key);
+      setSearchParams(next, { replace: true });
+    },
+    [searchParams, setSearchParams],
+  );
   // Group switch sits flush atop the settings card.
   const groupTabs = (
     <Tabs
@@ -541,7 +551,7 @@ export function ConfigPage() {
         { key: "mail", label: t("system.settings.config.tabs.mail") },
         { key: "storage", label: t("system.settings.config.tabs.storage") },
       ]}
-      onChange={(key) => setActiveTab(key as "website" | "mail" | "storage")}
+      onChange={(key) => setActiveTab(key as ConfigTab)}
       size="small"
       tabBarStyle={{ marginBottom: 0 }}
     />
@@ -551,9 +561,7 @@ export function ConfigPage() {
       {activeTab === "website" ? (
         <ConfigFormPanel groups={CONFIG_TAB_GROUPS.website} headerTabs={groupTabs} />
       ) : null}
-      {activeTab === "mail" ? (
-        <ConfigFormPanel groups={CONFIG_TAB_GROUPS.mail} headerTabs={groupTabs} />
-      ) : null}
+      {activeTab === "mail" ? <MailConfigPage headerTabs={groupTabs} /> : null}
       {activeTab === "storage" ? <StorageConfigPage headerTabs={groupTabs} /> : null}
     </Page>
   );

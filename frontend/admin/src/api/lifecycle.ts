@@ -64,6 +64,8 @@ export interface Invite {
   isTenantAdmin: boolean;
   status: InviteStatus;
   invitedBy: number;
+  /** Inviter's display name resolved for the audit list; absent if the user row is gone. */
+  inviterName?: string;
   expiresAt: string;
   acceptedBy?: number | null;
   acceptedAt?: string | null;

@@ -30,7 +30,7 @@ import { effectiveDark, usePreferencesStore } from '@/stores/preferences';
 import { getCopyrightInfo, useSystemConfigStore } from '@/stores/system-config';
 import { syncTabsPersistence, useTabsStore } from '@/stores/tabs';
 import type { ApiEnvelope, MenuRoute } from '@/types';
-import { answerTokenRequests, subscribeAuthMessages } from '@/utils/auth-sync';
+import { answerTokenRequests, isFreshAccessToken, subscribeAuthMessages } from '@/utils/auth-sync';
 import { confirmLogout } from '@/utils/confirm-logout';
 import { CachedViews } from './CachedViews';
 import { HeaderWidgets, shouldShowPreferencesFloat } from './HeaderWidgets';
@@ -644,8 +644,10 @@ export function AdminLayout() {
     // no longer persisted, so a storage event can no longer signal logout.
     const stopAnswering = answerTokenRequests(() => useAccessStore.getState().accessToken);
     const unsubscribe = subscribeAuthMessages((message) => {
-      if (message.type === 'token' && message.token) {
+      if (message.type === 'token' && isFreshAccessToken(message.token)) {
         // Adopt without re-broadcasting, or two tabs would ping-pong the token.
+        // Never adopt a stale token: a tab that has been idle past the 15-minute
+        // access lifetime can still broadcast the expired token it holds.
         useAccessStore.getState().adoptAccessToken(message.token);
         return;
       }

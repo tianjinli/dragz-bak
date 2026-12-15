@@ -268,3 +268,23 @@ func TestNormalizeTranslationValues(t *testing.T) {
 		}
 	}
 }
+
+func TestTranslationCodeInNamespace(t *testing.T) {
+	cases := []struct {
+		code, namespace string
+		want            bool
+	}{
+		{code: "menu.dashboard", namespace: "", want: true},
+		{code: "dict.priority.high", namespace: "", want: true},
+		{code: "menu.dashboard", namespace: "menu", want: true},
+		{code: "menu.dashboard.remark", namespace: "menu", want: true},
+		{code: "perm.role.admin", namespace: "menu", want: false},
+		{code: "menus.dashboard", namespace: "menu", want: false},
+		{code: "", namespace: "menu", want: false},
+	}
+	for _, tc := range cases {
+		if got := translationCodeInNamespace(tc.code, tc.namespace); got != tc.want {
+			t.Errorf("translationCodeInNamespace(%q, %q) = %v, want %v", tc.code, tc.namespace, got, tc.want)
+		}
+	}
+}

@@ -73,11 +73,3 @@ func (b *SecretBox) Decrypt(value string) (string, error) {
 	}
 	return string(plaintext), nil
 }
-
-// MaskSecret replaces a non-empty secret with asterisks for display.
-func MaskSecret(value string) string {
-	if value == "" {
-		return ""
-	}
-	return "********"
-}

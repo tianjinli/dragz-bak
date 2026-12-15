@@ -240,6 +240,9 @@ describe('TranslationPage', () => {
       }),
     );
     expect((document.getElementById('zhCN') as HTMLInputElement).value).toBe('系统管理');
+    expect(apiMocks.listTranslationCandidatesApi).toHaveBeenCalledWith(
+      expect.not.objectContaining({ namespace: expect.anything() }),
+    );
 
     fireEvent.change(document.getElementById('en') as HTMLInputElement, {
       target: { value: 'System' },
@@ -254,6 +257,30 @@ describe('TranslationPage', () => {
         values: { en: 'System' },
       },
     ]);
+  }, 120000);
+
+  it('scopes add-form candidates to the active tab', async () => {
+    apiMocks.listResourceApi.mockResolvedValue({ items: [], total: 0 });
+    apiMocks.listTranslationCandidatesApi.mockResolvedValue([
+      { code: 'menu.dashboard', source: '工作台' },
+    ]);
+    render(<StrictMode><TranslationPage /></StrictMode>);
+
+    await waitFor(() => expect(apiMocks.listResourceApi).toHaveBeenCalled());
+    fireEvent.click(await screen.findByRole('tab', { name: '菜单' }));
+    fireEvent.click(await screen.findByRole('button', { name: /新\s*增/ }));
+    const codeInput = await waitFor(() => {
+      const node = document.getElementById('code');
+      expect(node).not.toBeNull();
+      return node as HTMLInputElement;
+    });
+    fireEvent.mouseDown(codeInput);
+
+    await waitFor(() =>
+      expect(apiMocks.listTranslationCandidatesApi).toHaveBeenCalledWith(
+        expect.objectContaining({ namespace: 'menu' }),
+      ),
+    );
   }, 120000);
 
   it('does not refill the old Chinese text when re-adding a deleted code', async () => {
@@ -360,28 +387,58 @@ describe('TranslationPage', () => {
     );
   }, 120000);
 
-  it('shows maintenance actions as icons only', async () => {
+  it('offers orphan cleanup only on the All tab and explains its global scope', async () => {
+    apiMocks.listResourceApi.mockResolvedValue({ items: [translatedRow], total: 1 });
+    render(<StrictMode><TranslationPage /></StrictMode>);
+
+    const purge = await screen.findByRole('button', { name: /清理孤儿/ });
+    expect(purge.textContent).toBe('');
+    fireEvent.mouseEnter(purge);
+    expect(await screen.findByText('清理全部孤儿')).toBeInTheDocument();
+
+    fireEvent.click(purge);
+    fireEvent.click(await screen.findByRole('button', { name: /确\s*[定认]/ }));
+    await waitFor(() => expect(apiMocks.purgeOrphansApi).toHaveBeenCalled());
+
+    fireEvent.click(await screen.findByRole('tab', { name: '菜单' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: /清理孤儿/ })).toBeNull(),
+    );
+  }, 120000);
+
+  it('scopes export and import to the active tab with explicit tips', async () => {
     apiMocks.listResourceApi.mockResolvedValue({ items: [translatedRow], total: 1 });
     render(<StrictMode><TranslationPage /></StrictMode>);
 
     await waitFor(() => expect(apiMocks.listResourceApi).toHaveBeenCalled());
-    for (const name of [/导\s*出/, /导\s*入/, /清理孤儿/]) {
-      const button = await screen.findByRole('button', { name });
-      expect(button.textContent).toBe('');
-    }
-
     fireEvent.click(await screen.findByRole('tab', { name: '菜单' }));
-    fireEvent.click(await screen.findByRole('button', { name: /导\s*出/ }));
+
+    const exportButton = await screen.findByRole('button', { name: /导\s*出/ });
+    const importButton = await screen.findByRole('button', { name: /导\s*入/ });
+    expect(exportButton.textContent).toBe('');
+    expect(importButton.textContent).toBe('');
+
+    fireEvent.mouseEnter(exportButton);
+    expect(await screen.findByText('导出本组')).toBeInTheDocument();
+    fireEvent.mouseEnter(importButton);
+    expect(await screen.findByText('导入本组')).toBeInTheDocument();
+
+    fireEvent.click(exportButton);
     await waitFor(() =>
       expect(apiMocks.exportTranslationsApi).toHaveBeenCalledWith({
         namespace: 'menu',
       }),
     );
 
-    apiMocks.listResourceApi.mockClear();
-    fireEvent.click(await screen.findByRole('button', { name: /清理孤儿/ }));
-    fireEvent.click(await screen.findByRole('button', { name: /确\s*[定认]/ }));
-    await waitFor(() => expect(apiMocks.purgeOrphansApi).toHaveBeenCalled());
-    await waitFor(() => expect(apiMocks.listResourceApi).toHaveBeenCalled());
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(fileInput, {
+      target: { files: [new File(['x'], 'translations-menu.xlsx')] },
+    });
+    await waitFor(() =>
+      expect(apiMocks.importTranslationsApi).toHaveBeenCalledWith(
+        expect.any(File),
+        { namespace: 'menu' },
+      ),
+    );
   }, 120000);
 });

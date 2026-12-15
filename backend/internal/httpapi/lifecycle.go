@@ -649,11 +649,13 @@ func sendInviteEmail(ctx *app.Context, lang, baseURL, token string, inviteID, in
 	if strings.TrimSpace(inviter) == "" {
 		inviter = mailTextForLang(ctx.Translator, lang, "mail.invite_inviter_fallback", "管理员", nil)
 	}
+	link := inviteLinkURL(baseURL, token)
+	expiresAt := full.ExpiresAt.Format("2006-01-02 15:04")
 	data := map[string]any{
 		"Inviter":    inviter,
 		"TenantName": full.TenantName,
-		"Link":       inviteLinkURL(baseURL, token),
-		"ExpiresAt":  full.ExpiresAt.Format("2006-01-02 15:04"),
+		"Link":       link,
+		"ExpiresAt":  expiresAt,
 	}
 	subject := mailTextForLang(ctx.Translator, lang, "mail.invite_subject",
 		"邀请加入 "+full.TenantName, map[string]any{"TenantName": full.TenantName})
@@ -667,11 +669,62 @@ func sendInviteEmail(ctx *app.Context, lang, baseURL, token string, inviteID, in
 
 链接有效期至：%s
 若链接无法点击，请将其复制到浏览器地址栏打开。此邮件由系统发送，请勿回复。
-`, inviter, full.TenantName, data["Link"], data["ExpiresAt"]),
+`, inviter, full.TenantName, link, expiresAt),
 		data,
 	)
 
-	return ctx.SendInviteMailWithStatus(inviteID, full.TenantID, inviterEmail, full.Email, subject, body)
+	// The HTML variant carries the same facts as the plain body. Interpolated
+	// values are escaped before the translator template runs, so every
+	// fragment reaching inviteHTML is already safe to embed verbatim.
+	esc := html.EscapeString
+	htmlData := map[string]any{
+		"Inviter":    esc(inviter),
+		"TenantName": esc(full.TenantName),
+		"Link":       esc(link),
+		"ExpiresAt":  esc(expiresAt),
+	}
+	htmlBody := inviteHTML(
+		htmlLangTag(lang),
+		mailTextForLang(ctx.Translator, lang, "mail.invite_html_brand", "Dragz 管理后台", nil),
+		mailTextForLang(ctx.Translator, lang, "mail.invite_html_title", "您收到一份加入邀请", nil),
+		mailTextForLang(ctx.Translator, lang, "mail.invite_html_intro",
+			fmt.Sprintf("%s 邀请您加入「%s」，接受后将进入该租户的工作台。", esc(inviter), esc(full.TenantName)), htmlData),
+		mailTextForLang(ctx.Translator, lang, "mail.invite_html_button", "接受邀请", nil),
+		link,
+		mailTextForLang(ctx.Translator, lang, "mail.invite_html_expiry",
+			fmt.Sprintf("链接有效期至 %s，且仅可使用一次；若非您本人操作，可忽略此邮件。", expiresAt), htmlData),
+		mailTextForLang(ctx.Translator, lang, "mail.invite_html_fallback",
+			fmt.Sprintf("按钮无效时复制此链接：%s", link), htmlData),
+		mailTextForLang(ctx.Translator, lang, "mail.invite_html_footer", "此邮件由系统发送，请勿回复。", nil),
+	)
+
+	return ctx.SendInviteMailWithStatus(inviteID, full.TenantID, inviterEmail, full.Email, subject, body, htmlBody)
+}
+
+// inviteHTML renders the branded-card invitation mail: brand band, headline,
+// intro naming the inviter and tenant, a primary accept button (plain link
+// fallback below), expiry note, and the system footer. lang, link and the
+// text fragments must already be HTML-safe; link is escaped here for the
+// href attribute.
+func inviteHTML(lang, brand, title, intro, button, link, expiry, fallback, footer string) string {
+	return fmt.Sprintf(`<!DOCTYPE html>
+<html lang="%s">
+<body style="margin:0;padding:0;background:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;color:#1c1e21;">
+  <div style="max-width:520px;margin:0 auto;padding:24px 16px;">
+    <div style="border:1px solid #e4e6eb;border-radius:12px;overflow:hidden;">
+      <div style="padding:12px 20px;background:#f0f2f5;font-size:13px;font-weight:600;color:#1c1e21;">%s</div>
+      <div style="padding:24px 20px;font-size:15px;line-height:1.6;">
+        <p style="margin:0 0 8px;font-size:17px;font-weight:600;color:#1c1e21;">%s</p>
+        <p style="margin:0 0 18px;color:#65676b;">%s</p>
+        <a href="%s" style="display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;border-radius:8px;padding:11px 28px;font-size:15px;font-weight:600;">%s</a>
+        <p style="margin:18px 0 0;font-size:13px;color:#65676b;">%s</p>
+        <div style="margin-top:20px;padding-top:14px;border-top:1px solid #e4e6eb;font-size:13px;color:#65676b;word-break:break-all;">%s</div>
+        <p style="margin:12px 0 0;font-size:12px;color:#8a8d91;">%s</p>
+      </div>
+    </div>
+  </div>
+</body>
+</html>`, html.EscapeString(lang), brand, title, intro, html.EscapeString(link), button, expiry, fallback, footer)
 }
 
 // mailTextForLang renders one mail message for a language captured at request
@@ -709,18 +762,22 @@ func listInviteCandidatesHandler(ctx *app.Context) http.HandlerFunc {
 
 func listInvitesHandler(ctx *app.Context) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		tenantID, okTenant := ctxkey.TenantIDFrom(r.Context())
-		if !okTenant || tenantID == 0 {
+		tenantID, _ := ctxkey.TenantIDFrom(r.Context())
+		// Super administrators audit invitations across every tenant; a tenant
+		// caller still needs a resolved tenant and only sees its own rows (RLS).
+		allTenants := platformCaller(r, ctx)
+		if !allTenants && tenantID == 0 {
 			fail(w, r, http.StatusBadRequest, apierrors.CodeValidation, "errors.tenant_invalid")
 			return
 		}
 		query := r.URL.Query()
 		page, pageSize := queryInt(query.Get("page"), 1), queryInt(query.Get("pageSize"), 20)
 		items, total, err := ctx.Tenants.ListInvites(r.Context(), tenantID, store.InviteListFilter{
-			Page:     page,
-			PageSize: pageSize,
-			Status:   strings.TrimSpace(query.Get("status")),
-			Keyword:  strings.TrimSpace(query.Get("keyword")),
+			Page:       page,
+			PageSize:   pageSize,
+			Status:     strings.TrimSpace(query.Get("status")),
+			Keyword:    strings.TrimSpace(query.Get("keyword")),
+			AllTenants: allTenants,
 		})
 		if err != nil {
 			fail(w, r, http.StatusInternalServerError, apierrors.CodeInternal, "errors.internal")
@@ -734,7 +791,11 @@ func listInvitesHandler(ctx *app.Context) http.HandlerFunc {
 				}
 			}
 		}
-		if len(positionIDs) > 0 {
+		// The refs lookup runs on the request's tenant session, so it cannot
+		// resolve other tenants' positions in the cross-tenant view. Leave
+		// PositionRefs empty there and let the list fall back to PositionNames
+		// (already resolved inside the platform transaction).
+		if len(positionIDs) > 0 && !allTenants {
 			refs, refErr := ctx.Auth.PositionRefsByIDs(r.Context(), positionIDs)
 			if refErr != nil {
 				fail(w, r, http.StatusInternalServerError, apierrors.CodeInternal, "errors.internal")

@@ -93,7 +93,7 @@ describe('FilePreviewOverlay', () => {
     );
   });
 
-  it('renders a public pdf in an iframe', () => {
+  it('renders a public pdf in an unsandboxed iframe', () => {
     const { container } = render(
       <FilePreviewOverlay
         file={{ ...publicFile, mimeType: 'application/pdf' }}
@@ -102,6 +102,26 @@ describe('FilePreviewOverlay', () => {
     );
     const frame = container.querySelector('iframe');
     expect(frame).toHaveAttribute('src', '/api/system/files/9/content');
+    // Chrome blocks its PDF viewer plugin inside any sandboxed frame.
+    expect(frame).not.toHaveAttribute('sandbox');
+  });
+
+  it('renders a private pdf from the authenticated blob in an unsandboxed iframe', async () => {
+    apiMocks.getFileContentBlobApi.mockResolvedValue(
+      new Blob(['%PDF-1.4'], { type: 'application/pdf' }),
+    );
+    const { container } = render(
+      <FilePreviewOverlay
+        file={{ ...baseFile, mimeType: 'application/pdf', accessType: 'private' }}
+        onClose={vi.fn()}
+      />,
+    );
+    await waitFor(() => {
+      const frame = container.querySelector('iframe');
+      expect(frame).toHaveAttribute('src', 'blob:preview');
+      expect(frame).not.toHaveAttribute('sandbox');
+    });
+    expect(apiMocks.getFileContentBlobApi).toHaveBeenCalledWith(9);
   });
 
   it('fetches and shows public text content', async () => {
@@ -151,6 +171,47 @@ describe('FilePreviewOverlay', () => {
     expect(screen.getByText(/暂不支持在线预览/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /下载/ }));
     expect(apiMocks.downloadFileApi).toHaveBeenCalledWith(9, 'report.txt');
+  });
+
+  it('toggles maximize and restores the preview panel', () => {
+    const { container } = render(
+      <FilePreviewOverlay
+        file={{ ...publicFile, mimeType: 'application/pdf' }}
+        onClose={vi.fn()}
+      />,
+    );
+    const dialog = screen.getByRole('dialog');
+    const frame = container.querySelector('iframe') as HTMLElement;
+    expect(dialog).toHaveAttribute('data-maximized', 'false');
+    expect(screen.getByRole('button', { name: '最大化' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '最大化' }));
+    expect(dialog).toHaveAttribute('data-maximized', 'true');
+    expect(frame.style.width).toBe('100%');
+    expect(frame.style.height).toBe('calc(100vh - 80px)');
+
+    fireEvent.click(screen.getByRole('button', { name: '还原' }));
+    expect(dialog).toHaveAttribute('data-maximized', 'false');
+    expect(screen.getByRole('button', { name: '最大化' })).toBeInTheDocument();
+  });
+
+  it('resets maximize when the previewed file changes', () => {
+    const { rerender } = render(
+      <FilePreviewOverlay
+        file={{ ...publicFile, id: 1, mimeType: 'image/png' }}
+        onClose={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '最大化' }));
+    expect(screen.getByRole('dialog')).toHaveAttribute('data-maximized', 'true');
+
+    rerender(
+      <FilePreviewOverlay
+        file={{ ...publicFile, id: 2, mimeType: 'image/png' }}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('dialog')).toHaveAttribute('data-maximized', 'false');
   });
 
   it('closes on backdrop click and ESC but not on content click', () => {

@@ -9,6 +9,7 @@ import { Page } from '@/components/Page';
 import { PositionTags } from '@/components/PositionTags';
 import { TableActionGroup, actionColumnWidth } from '@/components/TableActionGroup';
 import { TablePanel } from '@/components/TablePanel';
+import { useAccessStore } from '@/stores/access';
 import type { PositionRef } from '@/types';
 import { formatDateTime } from '@/utils/format-time';
 import { allFieldPlaceholder } from '@/utils/placeholders';
@@ -44,6 +45,9 @@ function invitePositions(row: Invite): PositionRef[] {
  */
 export function InvitePage() {
   const { t } = useTranslation();
+  // Super administrators receive every tenant's invites; the tenant column is
+  // what tells those rows apart.
+  const isSuperAdmin = useAccessStore((state) => !!state.userInfo?.isSuperAdmin);
   const [items, setItems] = useState<Invite[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -160,11 +164,27 @@ export function InvitePage() {
             bordered
             className="list-page-table"
             columns={normalizeListColumns<Invite>([
+              ...(isSuperAdmin
+                ? [
+                    {
+                      title: t('system.members.tenant'),
+                      dataIndex: 'tenantName',
+                      width: 140,
+                      render: (value?: string) => value || null,
+                    },
+                  ]
+                : []),
               {
                 title: t('system.members.email'),
                 dataIndex: 'email',
                 width: 220,
                 render: (value: string) => value || null,
+              },
+              {
+                title: t('invite.inviter'),
+                dataIndex: 'inviterName',
+                width: 160,
+                render: (value?: string) => value || null,
               },
               {
                 title: t('system.members.roles'),

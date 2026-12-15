@@ -83,6 +83,9 @@ export const listConfigsApi = (group?: string) =>
 /** Login-only read of system configs: any signed-in user may call it, secrets are masked. */
 export const listPublicConfigsApi = (group?: string) =>
   apiGet<ResourceRecord[]>("/system/configs/public", { params: { group } });
+/** Effective upload ceiling (MiB) from the default storage config the server enforces. */
+export const getUploadLimitApi = () =>
+  apiGet<{ maxFileSizeMb: number }>("/system/upload-limit");
 export const updateConfigApi = (key: string, value: string) =>
   apiPut<void>(`/system/configs/${encodeURIComponent(key)}`, { value });
 
@@ -114,6 +117,10 @@ export const resetTenantConfigApi = (key: string) =>
 export interface MailLog {
   id: number;
   tenantId: number;
+  /** sys_mail_config 发信账号 id；0 = 历史数据或未走持久化账号（未配置跳过、表单临时发信） */
+  mailConfigId: number;
+  /** 列表接口 LEFT JOIN 解析出的账号名，账号停用/删除后仍保留 */
+  mailConfigName: string;
   source: string;
   recipient: string;
   subject: string;
@@ -121,6 +128,8 @@ export interface MailLog {
   status: "sent" | "failed" | "skipped";
   error: string;
   createdAt: string;
+  /** 发送尝试开始时刻；历史行（099 之前）为 null */
+  sentAt: string | null;
 }
 
 export interface MailLogQuery extends ListQuery {
@@ -182,6 +191,25 @@ export const testStorageConfigApi = (id: number) =>
   apiPost<void>(`/system/storage-configs/${id}/test`);
 export const setDefaultStorageConfigApi = (id: number) =>
   apiPut<void>(`/system/storage-configs/${id}/default`);
+
+/** One saved SMTP account. `password` is echoed in plaintext for the edit form. */
+export interface MailConfigRecord extends ResourceRecord {
+  name: string;
+  smtpHost: string;
+  smtpPort: number;
+  encryption: "tls" | "starttls";
+  username: string;
+  password: string;
+  testTo: string;
+  isDefault: boolean;
+  enabled: boolean;
+}
+export const setDefaultMailConfigApi = (id: number) =>
+  apiPut<void>(`/system/mail-configs/${id}/default`);
+/** Tests the saved account only; no secret is sent in the request body. */
+export const testMailConfigApi = (id: number, to: string) =>
+  apiPost<{ success: boolean }>(`/system/mail-configs/${id}/test`, { to });
+
 export const listNoticesApi = (params?: ListQuery) =>
   apiGet<PagedResult<ResourceRecord>>("/system/notices", { params });
 export interface NoticeTargetOption {
@@ -482,6 +510,18 @@ export const listUsersApi = (params: ListQuery) =>
   apiGet<PagedResult<ResourceRecord>>("/system/users", { params });
 export const getUserApi = (id: number) =>
   apiGet<ResourceRecord>(`/system/users/${id}`);
+export interface UserTenant {
+  tenantId: number;
+  tenantCode: string;
+  tenantName: string;
+  tenantEnabled: boolean;
+  tenantDeleted: boolean;
+  memberEnabled: boolean;
+  isTenantAdmin: boolean;
+  joinedAt: string;
+}
+export const listUserTenantsApi = (id: number) =>
+  apiGet<{ items: UserTenant[] }>(`/system/users/${id}/tenants`);
 export const createUserApi = (data: UserInput) =>
   apiPost<{ id: number }>("/system/users", data);
 export const updateUserApi = (id: number, data: UserInput) =>
@@ -512,8 +552,11 @@ export interface TranslationCandidate {
 export const listTranslationsApi = (params?: ListQuery) =>
   apiGet<PagedResult<ResourceRecord>>("/system/translations", { params });
 /** Preset entities that have no English translation yet; feeds the create form. */
-export const listTranslationCandidatesApi = (params?: { keyword?: string; lang?: string }) =>
-  apiGet<TranslationCandidate[]>("/system/translations/candidates", { params });
+export const listTranslationCandidatesApi = (params?: {
+  keyword?: string;
+  lang?: string;
+  namespace?: string;
+}) => apiGet<TranslationCandidate[]>("/system/translations/candidates", { params });
 export interface TranslateResult {
   /** Provider that produced the text ("mymemory", "google", or "cache"). */
   provider: string;
@@ -594,17 +637,26 @@ export async function exportTranslationsApi(params?: { namespace?: string }) {
   const url = URL.createObjectURL(response.data);
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = "translations.xlsx";
+  anchor.download = params?.namespace
+    ? `translations-${params.namespace}.xlsx`
+    : "translations.xlsx";
   anchor.click();
   URL.revokeObjectURL(url);
 }
-/** Feeds the exported workbook back in; reports imported/skipped rows. */
-export const importTranslationsApi = (file: File) => {
+/**
+ * Feeds the exported workbook back in; reports imported/skipped rows.
+ * `namespace` scopes the import to one tab: rows from other groups are skipped.
+ */
+export const importTranslationsApi = (
+  file: File,
+  params?: { namespace?: string },
+) => {
   const data = new FormData();
   data.append("file", file);
   return apiPost<{ imported: number; skipped: number }>(
     "/system/translations/import",
     data,
+    { params },
   );
 };
 /** Deletes translation rows whose preset entity no longer exists. */

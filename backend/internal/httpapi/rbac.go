@@ -362,11 +362,6 @@ func updateMenuHandler(ctx *app.Context) http.HandlerFunc {
 			return
 		}
 		input := menuInput(req)
-		input, err := ctx.Auth.PinDirectoryPageMenuCode(r.Context(), id, input)
-		if err != nil {
-			writeRBACError(w, r, err, "subjects.menu")
-			return
-		}
 		save, err := preparePresetSave(ctx.Auth, r, menuPresetEdit(id, input))
 		if err != nil {
 			fail(w, r, http.StatusInternalServerError, 50000, "errors.translation_save_failed")

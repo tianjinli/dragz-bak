@@ -408,4 +408,36 @@ describe('FormDrawer', () => {
     expect((await screen.findAllByText('放弃未保存的修改？')).length).toBeGreaterThan(0);
     await waitFor(() => expect(onClose).not.toHaveBeenCalled());
   });
+
+  it('scrolls back to the top when a kept-mounted drawer is reopened for editing', () => {
+    function ToggleDrawer() {
+      const [open, setOpen] = useState(true);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(false)}>收起</button>
+          <button type="button" onClick={() => setOpen(true)}>再编辑</button>
+          <FormDrawer
+            destroyOnHidden={false}
+            form={undefined}
+            onClose={() => setOpen(false)}
+            onOk={() => undefined}
+            open={open}
+            title="编辑"
+          >
+            <div style={{ height: 1000 }}>长表单</div>
+          </FormDrawer>
+        </>
+      );
+    }
+
+    render(<ToggleDrawer />);
+    const body = document.querySelector<HTMLElement>('.form-drawer .ant-drawer-body');
+    expect(body).not.toBeNull();
+    body!.scrollTop = 240;
+
+    fireEvent.click(screen.getByRole('button', { name: '收起' }));
+    fireEvent.click(screen.getByRole('button', { name: '再编辑' }));
+
+    expect(body!.scrollTop).toBe(0);
+  });
 });

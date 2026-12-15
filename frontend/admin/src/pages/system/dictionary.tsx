@@ -15,7 +15,7 @@ import {
   Tag,
   message,
 } from "antd";
-import { Eye, Pencil, Plus, Trash2 } from "lucide-react";
+import { Check, Eye, Pencil, Plus, Star, StarOff, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import i18n from "@/i18n";
 import {
@@ -269,7 +269,6 @@ export function DictionaryPage() {
     await loadTypes();
   };
   const changeItemDefault = async (row: ResourceRecord, checked: boolean) => {
-    if (!checked) return;
     setStatusUpdatingId(Number(row.id));
     try {
       await updateDictionaryItemApi(row.id, {
@@ -279,14 +278,19 @@ export function DictionaryPage() {
         cssClass: row.cssClass ?? "",
         sort: Number(row.sort ?? 0),
         enabled: isEnabled(row.enabled),
-        isDefault: true,
+        isDefault: checked,
         remark: row.remark ?? "",
       });
+      // Clearing the only default is allowed: a dictionary with no default is
+      // a normal state. Setting one still clears every other row at once.
       setItems((current) =>
-        current.map((item) => ({
-          ...item,
-          isDefault: item.id === row.id,
-        })),
+        current.map((item) =>
+          checked
+            ? { ...item, isDefault: item.id === row.id }
+            : item.id === row.id
+              ? { ...item, isDefault: false }
+              : item,
+        ),
       );
       void message.success(t("common.saveSuccess"));
     } catch {
@@ -538,20 +542,21 @@ export function DictionaryPage() {
                   ),
                 },
                 {
-                  title: t("system.settings.dict.isDefault"),
+                  title: t("system.settings.common.default"),
                   dataIndex: "isDefault",
-                  width: 110,
+                  width: 90,
+                  align: "center",
                   ellipsis: false,
-                  render: (value, row) => (
-                    <Switch
-                      aria-label={t("system.settings.dict.isDefault")}
-                      checked={!!value}
-                      checkedChildren={t("common.enabled")}
-                      loading={statusUpdatingId === Number(row.id)}
-                      unCheckedChildren={t("common.disabled")}
-                      onChange={(checked) => void changeItemDefault(row, checked)}
-                    />
-                  ),
+                  render: (value) =>
+                    value ? (
+                      <span
+                        aria-label={t("system.settings.common.default")}
+                        className="dictionary-default-mark"
+                        role="img"
+                      >
+                        <Check size={16} />
+                      </span>
+                    ) : null,
                 },
                 {
                   title: t("common.status"),
@@ -589,9 +594,25 @@ export function DictionaryPage() {
                 {
                   title: t("common.actions"),
                   key: "actions",
-                  width: actionColumnWidth([{}, {}]),
+                  width: actionColumnWidth([{}, {}, {}], true),
                   render: (_, row) => {
+                    // The default row offers "clear default" instead of
+                    // "set default"; a disabled non-default cannot be promoted.
                     const actions: TableAction[] = [
+                      {
+                        disabled: !row.isDefault && !isEnabled(row.enabled),
+                        icon: row.isDefault ? (
+                          <StarOff size={16} />
+                        ) : (
+                          <Star size={16} />
+                        ),
+                        label: t(
+                          row.isDefault
+                            ? "system.settings.dict.clearDefault"
+                            : "system.settings.dict.setDefault",
+                        ),
+                        onClick: () => changeItemDefault(row, !row.isDefault),
+                      },
                       {
                         icon: <Pencil size={16} />,
                         label: t("common.edit"),
@@ -606,7 +627,7 @@ export function DictionaryPage() {
                         onClick: () => removeItem(row),
                       },
                     ];
-                    return <TableActionGroup actions={actions} />;
+                    return <TableActionGroup actions={actions} showAll />;
                   },
                 },
               ])}

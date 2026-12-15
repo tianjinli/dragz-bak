@@ -275,13 +275,15 @@ describe('OperationLogPage', () => {
       expect(screen.getByText('中国 广东 深圳')).toBeTruthy();
       expect(screen.getByText('成功')).toBeTruthy();
       expect(screen.getByText('技术信息')).toBeTruthy();
-      expect(screen.queryByText('system:user:update')).toBeNull();
-    });
-
-    fireEvent.click(screen.getByText('技术信息'));
-    await waitFor(() => {
+      // 技术信息默认展开，method/权限码/浏览器无需点击即可见。
       expect(screen.getByText('system:user:update')).toBeTruthy();
       expect(screen.getByText(/Chrome 157/)).toBeTruthy();
+    });
+
+    // 点击头部可收起。
+    fireEvent.click(screen.getByText('技术信息'));
+    await waitFor(() => {
+      expect(screen.queryByText('system:user:update')).toBeNull();
     });
   });
 });

@@ -101,7 +101,10 @@ export function TranslationPage() {
    */
   const handleImport = useCallback(
     (file: File) => {
-      void importTranslationsApi(file)
+      // The file is only applied to the group currently on screen. Rows from
+      // other groups are skipped server-side so a scoped export cannot leak
+      // into the whole catalogue when imported back.
+      void importTranslationsApi(file, namespace ? { namespace } : undefined)
         .then((result) => {
           void message.success(
             t("system.settings.translation.importResult", {
@@ -116,7 +119,7 @@ export function TranslationPage() {
         });
       return false;
     },
-    [t],
+    [namespace, t],
   );
 
   const handlePurge = useCallback(() => {
@@ -219,10 +222,11 @@ export function TranslationPage() {
     key: "export" | "import" | "purge",
     icon: ReactNode,
     onClick?: () => void,
+    tooltip?: ReactNode,
   ) => {
     const label = t(`system.settings.translation.${key}`);
     return (
-      <Tooltip title={label}>
+      <Tooltip title={tooltip ?? label}>
         <Button
           aria-label={label}
           htmlType="button"
@@ -301,7 +305,10 @@ export function TranslationPage() {
       disabledOnEdit: true,
       optionLoader: ({ editing, keyword }) => {
         if (editing) return Promise.resolve([]);
-        return listTranslationCandidatesApi({ keyword }).then((items) => {
+        // Adding from a scoped tab must only offer entities of that group.
+        return listTranslationCandidatesApi(
+          namespace ? { keyword, namespace } : { keyword },
+        ).then((items) => {
           candidateSources.current = new Map(
             items.map((item) => [item.code, item.source]),
           );
@@ -357,24 +364,41 @@ export function TranslationPage() {
       rowKey="code"
       toolbarExtra={
         <Space size={8} wrap>
-          {iconAction("export", <DownloadOutlined />, handleExport)}
+          {iconAction(
+            "export",
+            <DownloadOutlined />,
+            handleExport,
+            t("system.settings.translation.exportTip"),
+          )}
           {canManage ? (
             <Upload
               accept=".xlsx"
               showUploadList={false}
               beforeUpload={handleImport}
             >
-              {iconAction("import", <UploadOutlined />)}
+              {iconAction(
+                "import",
+                <UploadOutlined />,
+                undefined,
+                t("system.settings.translation.importTip"),
+              )}
             </Upload>
           ) : null}
-          {canManage ? (
+          {/* Orphan cleanup is global by design; offering it on a scoped tab
+              would let a menu-only view delete dict/perm rows unseen. */}
+          {canManage && namespace === "" ? (
             <Popconfirm
               title={t("system.settings.translation.purgeConfirm")}
               okText={t("common.confirm")}
               cancelText={t("common.cancel")}
               onConfirm={handlePurge}
             >
-              {iconAction("purge", <ClearOutlined />)}
+              {iconAction(
+                "purge",
+                <ClearOutlined />,
+                undefined,
+                t("system.settings.translation.purgeTip"),
+              )}
             </Popconfirm>
           ) : null}
         </Space>

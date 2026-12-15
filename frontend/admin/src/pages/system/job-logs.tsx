@@ -71,19 +71,9 @@ function LogOutput({ value }: { value: unknown }) {
       : String(value);
   if (!text) return "—";
   return (
-    <Typography.Text
-      copyable={{ text }}
-      title={text}
-      style={{
-        display: "block",
-        maxWidth: "100%",
-        whiteSpace: "nowrap",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-      }}
-    >
-      {text}
-    </Typography.Text>
+    <TableEllipsisTip title={text}>
+      <Typography.Text copyable={{ text }}>{text}</Typography.Text>
+    </TableEllipsisTip>
   );
 }
 

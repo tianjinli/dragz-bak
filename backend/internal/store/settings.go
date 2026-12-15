@@ -133,6 +133,41 @@ type SaveStorageConfigInput struct {
 	Enabled            bool
 }
 
+// MailConfig is one sys_mail_config row. Password always holds ciphertext at
+// the repository boundary; listMailConfigsHandler decrypts it for the edit form.
+type MailConfig struct {
+	ID          uint64    `json:"id"`
+	Name        string    `json:"name"`
+	SmtpHost    string    `json:"smtpHost"`
+	SmtpPort    int       `json:"smtpPort"`
+	Encryption  string    `json:"encryption"`
+	Username    string    `json:"username"`
+	Password    string    `json:"password"`
+	SenderName  string    `json:"senderName"`
+	SenderEmail string    `json:"senderEmail"`
+	TestTo      string    `json:"testTo"`
+	IsDefault   bool      `json:"isDefault"`
+	Enabled     bool      `json:"enabled"`
+	UpdatedAt   time.Time `json:"updatedAt"`
+}
+
+// SaveMailConfigInput is the payload shared by create and update. The password
+// arrives already encrypted. An empty plaintext is encrypted too, which clears
+// the stored password.
+type SaveMailConfigInput struct {
+	Name              string
+	SmtpHost          string
+	SmtpPort          int
+	Encryption        string
+	Username          string
+	PasswordEncrypted string
+	SenderName        string
+	SenderEmail       string
+	TestTo            string
+	IsDefault         bool
+	Enabled           bool
+}
+
 // LoginSecuritySettings is the resolved login policy: the security.* config keys with their defaults applied.
 type LoginSecuritySettings struct {
 	MaxAttempts       int
@@ -241,9 +276,6 @@ func (r *AuthRepository) ListConfigs(ctx context.Context, group string) ([]Confi
 		}
 		for _, row := range rows {
 			item := mapConfigRow(row.ID, row.ConfigGroup, row.ConfigKey, row.Name, row.ValueType, row.ConfigValue, row.DefaultValue, row.IsSecret, row.IsReadonly, row.TenantOverridable, row.EffectMode, row.Remark, row.UpdatedAt)
-			if item.IsSecret && item.Value != "" {
-				item.Value = "********"
-			}
 			items = append(items, item)
 		}
 	} else {
@@ -253,9 +285,6 @@ func (r *AuthRepository) ListConfigs(ctx context.Context, group string) ([]Confi
 		}
 		for _, row := range rows {
 			item := mapConfigRow(row.ID, row.ConfigGroup, row.ConfigKey, row.Name, row.ValueType, row.ConfigValue, row.DefaultValue, row.IsSecret, row.IsReadonly, row.TenantOverridable, row.EffectMode, row.Remark, row.UpdatedAt)
-			if item.IsSecret && item.Value != "" {
-				item.Value = "********"
-			}
 			items = append(items, item)
 		}
 	}
@@ -502,7 +531,8 @@ func mapAuthProviderRow(id int64, providerType, name, icon, clientID, secret, au
 	return item
 }
 
-// ListAuthProviders returns every third-party login provider with its secret masked.
+// ListAuthProviders returns every third-party login provider with the client
+// secret still encrypted. The HTTP layer decrypts it for the edit form.
 func (r *AuthRepository) ListAuthProviders(ctx context.Context) ([]AuthProvider, error) {
 	rows, err := r.queries.ListAuthProviders(ctx)
 	if err != nil {
@@ -513,9 +543,6 @@ func (r *AuthRepository) ListAuthProviders(ctx context.Context) ([]AuthProvider,
 		item := mapAuthProviderRow(row.ID, row.ProviderType, row.Name, row.Icon, row.ClientID, row.ClientSecretEncrypted,
 			row.AuthorizationUrl, row.TokenUrl, row.UserInfoUrl, row.IssuerUrl, row.CallbackUrl, row.Scopes,
 			row.AutoRegister, row.DefaultRoleID, row.BindingRule, row.Enabled, row.Sort, row.UpdatedAt)
-		if item.ClientSecret != "" {
-			item.ClientSecret = "********"
-		}
 		items = append(items, item)
 	}
 	return items, nil
@@ -540,10 +567,9 @@ func (r *AuthRepository) CreateAuthProvider(ctx context.Context, input SaveAuthP
 	return uint64(id), err
 }
 
-// UpdateAuthProvider rewrites a provider. keepSecret leaves the stored ciphertext alone when the form submitted the mask instead of a new secret.
-func (r *AuthRepository) UpdateAuthProvider(ctx context.Context, providerID uint64, input SaveAuthProviderInput, keepSecret bool, operatorID uint64) error {
-	var affected int64
-	var err error
+// UpdateAuthProvider rewrites a provider, including its encrypted client
+// secret. An empty secret is encrypted and stored as a real value.
+func (r *AuthRepository) UpdateAuthProvider(ctx context.Context, providerID uint64, input SaveAuthProviderInput, operatorID uint64) error {
 	base := sqlcstore.UpdateAuthProviderParams{
 		ProviderType: input.ProviderType, Name: input.Name, Icon: input.Icon, ClientID: input.ClientID,
 		AuthorizationUrl: input.AuthorizationURL, TokenUrl: input.TokenURL, UserInfoUrl: input.UserInfoURL,
@@ -552,18 +578,14 @@ func (r *AuthRepository) UpdateAuthProvider(ctx context.Context, providerID uint
 		BindingRule: input.BindingRule, Enabled: input.Enabled, Sort: int32(input.Sort), ID: int64(providerID),
 		UpdatedBy: operatorID,
 	}
-	if keepSecret {
-		affected, err = r.queries.UpdateAuthProvider(ctx, base)
-	} else {
-		affected, err = r.queries.UpdateAuthProviderWithSecret(ctx, sqlcstore.UpdateAuthProviderWithSecretParams{
-			ProviderType: base.ProviderType, Name: base.Name, Icon: base.Icon, ClientID: base.ClientID,
-			AuthorizationUrl: base.AuthorizationUrl, TokenUrl: base.TokenUrl, UserInfoUrl: base.UserInfoUrl,
-			IssuerUrl: base.IssuerUrl, CallbackUrl: base.CallbackUrl, Scopes: base.Scopes,
-			AutoRegister: base.AutoRegister, DefaultRoleID: base.DefaultRoleID, BindingRule: base.BindingRule,
-			Enabled: base.Enabled, Sort: base.Sort, ClientSecretEncrypted: input.ClientSecretEncrypted, ID: base.ID,
-			UpdatedBy: operatorID,
-		})
-	}
+	affected, err := r.queries.UpdateAuthProviderWithSecret(ctx, sqlcstore.UpdateAuthProviderWithSecretParams{
+		ProviderType: base.ProviderType, Name: base.Name, Icon: base.Icon, ClientID: base.ClientID,
+		AuthorizationUrl: base.AuthorizationUrl, TokenUrl: base.TokenUrl, UserInfoUrl: base.UserInfoUrl,
+		IssuerUrl: base.IssuerUrl, CallbackUrl: base.CallbackUrl, Scopes: base.Scopes,
+		AutoRegister: base.AutoRegister, DefaultRoleID: base.DefaultRoleID, BindingRule: base.BindingRule,
+		Enabled: base.Enabled, Sort: base.Sort, ClientSecretEncrypted: input.ClientSecretEncrypted, ID: base.ID,
+		UpdatedBy: operatorID,
+	})
 	if err != nil {
 		return err
 	}
@@ -617,7 +639,8 @@ func mapStorageRow(id int64, name, storageType, endpoint, bucket, region, access
 	}
 }
 
-// ListStorageConfigs returns every storage backend with both keys masked.
+// ListStorageConfigs returns every storage backend with both keys still
+// encrypted. The HTTP layer decrypts them for the edit form.
 func (r *AuthRepository) ListStorageConfigs(ctx context.Context) ([]StorageConfig, error) {
 	rows, err := r.queries.ListStorageConfigs(ctx)
 	if err != nil {
@@ -628,12 +651,6 @@ func (r *AuthRepository) ListStorageConfigs(ctx context.Context) ([]StorageConfi
 		item := mapStorageRow(row.ID, row.Name, row.StorageType, row.Endpoint, row.Bucket, row.Region,
 			row.AccessKeyEncrypted, row.SecretKeyEncrypted, row.BasePath, row.PublicBaseUrl,
 			row.UseHttps, row.PrivateAccess, row.MaxFileSize, row.AllowedExtensions, row.IsDefault, row.PathStyle, row.Enabled, row.UpdatedAt)
-		if item.AccessKey != "" {
-			item.AccessKey = "********"
-		}
-		if item.SecretKey != "" {
-			item.SecretKey = "********"
-		}
 		items = append(items, item)
 	}
 	return items, nil
@@ -701,8 +718,10 @@ func (r *AuthRepository) CreateStorageConfig(ctx context.Context, input SaveStor
 	return uint64(id), nil
 }
 
-// UpdateStorageConfig rewrites a backend. The two keep flags let the caller preserve a key the form submitted as a mask, and promoting it to default demotes the previous one in the same transaction.
-func (r *AuthRepository) UpdateStorageConfig(ctx context.Context, storageID uint64, input SaveStorageConfigInput, keepAccessKey, keepSecretKey bool, operatorID uint64) error {
+// UpdateStorageConfig rewrites a backend, including both encrypted keys. Empty
+// keys are encrypted and stored as real values. Promoting to default demotes
+// the previous backend in the same transaction.
+func (r *AuthRepository) UpdateStorageConfig(ctx context.Context, storageID uint64, input SaveStorageConfigInput, operatorID uint64) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -724,44 +743,16 @@ func (r *AuthRepository) UpdateStorageConfig(ctx context.Context, storageID uint
 			return err
 		}
 	}
-	var affected int64
-	base := sqlcstore.UpdateStorageConfigParams{
+	affected, err := q.UpdateStorageConfigWithBothKeys(ctx, sqlcstore.UpdateStorageConfigWithBothKeysParams{
 		Name: input.Name, StorageType: input.StorageType, Endpoint: input.Endpoint, Bucket: input.Bucket,
 		Region: input.Region, BasePath: input.BasePath, PublicBaseUrl: input.PublicBaseURL,
-		UseHttps: input.UseHTTPS, PrivateAccess: input.PrivateAccess,
-		MaxFileSize: input.MaxFileSize, AllowedExtensions: optionalString(input.AllowedExtensions),
-		IsDefault: input.IsDefault, PathStyle: input.PathStyle, Enabled: input.Enabled, ID: int64(storageID),
+		UseHttps: input.UseHTTPS, PrivateAccess: input.PrivateAccess, MaxFileSize: input.MaxFileSize,
+		AllowedExtensions: optionalString(input.AllowedExtensions), IsDefault: input.IsDefault,
+		PathStyle: input.PathStyle, Enabled: input.Enabled,
+		AccessKeyEncrypted: optionalString(input.AccessKeyEncrypted),
+		SecretKeyEncrypted: optionalString(input.SecretKeyEncrypted), ID: int64(storageID),
 		UpdatedBy: operatorID,
-	}
-	switch {
-	case !keepAccessKey && !keepSecretKey:
-		affected, err = q.UpdateStorageConfigWithBothKeys(ctx, sqlcstore.UpdateStorageConfigWithBothKeysParams{
-			Name: base.Name, StorageType: base.StorageType, Endpoint: base.Endpoint, Bucket: base.Bucket,
-			Region: base.Region, BasePath: base.BasePath, PublicBaseUrl: base.PublicBaseUrl,
-			UseHttps: base.UseHttps, PrivateAccess: base.PrivateAccess, MaxFileSize: base.MaxFileSize,
-			AllowedExtensions: base.AllowedExtensions, IsDefault: base.IsDefault, PathStyle: base.PathStyle,
-			Enabled: base.Enabled, AccessKeyEncrypted: optionalString(input.AccessKeyEncrypted),
-			SecretKeyEncrypted: optionalString(input.SecretKeyEncrypted), ID: base.ID, UpdatedBy: operatorID,
-		})
-	case !keepAccessKey:
-		affected, err = q.UpdateStorageConfigWithAccessKey(ctx, sqlcstore.UpdateStorageConfigWithAccessKeyParams{
-			Name: base.Name, StorageType: base.StorageType, Endpoint: base.Endpoint, Bucket: base.Bucket,
-			Region: base.Region, BasePath: base.BasePath, PublicBaseUrl: base.PublicBaseUrl,
-			UseHttps: base.UseHttps, PrivateAccess: base.PrivateAccess, MaxFileSize: base.MaxFileSize,
-			AllowedExtensions: base.AllowedExtensions, IsDefault: base.IsDefault, PathStyle: base.PathStyle,
-			Enabled: base.Enabled, AccessKeyEncrypted: optionalString(input.AccessKeyEncrypted), ID: base.ID, UpdatedBy: operatorID,
-		})
-	case !keepSecretKey:
-		affected, err = q.UpdateStorageConfigWithSecretKey(ctx, sqlcstore.UpdateStorageConfigWithSecretKeyParams{
-			Name: base.Name, StorageType: base.StorageType, Endpoint: base.Endpoint, Bucket: base.Bucket,
-			Region: base.Region, BasePath: base.BasePath, PublicBaseUrl: base.PublicBaseUrl,
-			UseHttps: base.UseHttps, PrivateAccess: base.PrivateAccess, MaxFileSize: base.MaxFileSize,
-			AllowedExtensions: base.AllowedExtensions, IsDefault: base.IsDefault, PathStyle: base.PathStyle,
-			Enabled: base.Enabled, SecretKeyEncrypted: optionalString(input.SecretKeyEncrypted), ID: base.ID, UpdatedBy: operatorID,
-		})
-	default:
-		affected, err = q.UpdateStorageConfig(ctx, base)
-	}
+	})
 	if err != nil {
 		return err
 	}
@@ -865,6 +856,213 @@ func (r *AuthRepository) DeleteStorageConfig(ctx context.Context, storageID uint
 	}
 	if _, err := tx.ExecContext(ctx, sqlQuery("DeleteStorageConfigSelect2")); err != nil {
 		return err
+	}
+	return tx.Commit()
+}
+
+func mapMailRow(row sqlcstore.MailConfigRow) MailConfig {
+	return MailConfig{
+		ID: uint64(row.ID), Name: row.Name, SmtpHost: row.SmtpHost,
+		SmtpPort: int(row.SmtpPort), Encryption: row.Encryption, Username: row.Username,
+		Password: row.PasswordEncrypted, SenderName: row.SenderName,
+		SenderEmail: row.SenderEmail, TestTo: row.TestTo,
+		IsDefault: row.IsDefault, Enabled: row.Enabled, UpdatedAt: row.UpdatedAt,
+	}
+}
+
+// ListMailConfigs returns every SMTP account with its password still encrypted.
+// The HTTP layer decrypts it for the edit form; masking here would leave the
+// handler decrypting "********" and send an empty password back to the UI.
+func (r *AuthRepository) ListMailConfigs(ctx context.Context) ([]MailConfig, error) {
+	rows, err := r.queries.ListMailConfigs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]MailConfig, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, mapMailRow(row))
+	}
+	return items, nil
+}
+
+// MailConfigByID loads one account including ciphertext; only the test-send
+// handler and the update path need the real secret.
+func (r *AuthRepository) MailConfigByID(ctx context.Context, id uint64) (MailConfig, error) {
+	row, err := r.queries.GetMailConfigByID(ctx, int64(id))
+	if err != nil {
+		return MailConfig{}, err
+	}
+	return mapMailRow(row), nil
+}
+
+// DefaultMailConfig loads the account used by invitations and every other
+// system mail. A disabled or absent default is reported as sql.ErrNoRows,
+// which ConfigMailer converts to mailer.ErrUnconfigured.
+func (r *AuthRepository) DefaultMailConfig(ctx context.Context) (MailConfig, error) {
+	row, err := r.queries.GetDefaultMailConfig(ctx)
+	if err != nil {
+		return MailConfig{}, err
+	}
+	return mapMailRow(row), nil
+}
+
+// CreateMailConfig inserts one SMTP account. Promoting it to default clears
+// the previous flag in the same transaction; a default must be enabled so
+// there is always a usable sender afterwards.
+func (r *AuthRepository) CreateMailConfig(ctx context.Context, input SaveMailConfigInput, operatorID uint64) (uint64, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	q := r.qtx(tx)
+	if input.IsDefault && !input.Enabled {
+		return 0, ErrDefaultMailDisabled
+	}
+	if input.IsDefault {
+		if err := q.ClearDefaultMailConfigs(ctx); err != nil {
+			return 0, err
+		}
+	}
+	id, err := q.CreateMailConfig(ctx, sqlcstore.CreateMailConfigParams{
+		Name: input.Name, SmtpHost: input.SmtpHost, SmtpPort: int32(input.SmtpPort),
+		Encryption: input.Encryption, Username: input.Username,
+		PasswordEncrypted: input.PasswordEncrypted, SenderName: input.SenderName,
+		SenderEmail: input.SenderEmail, TestTo: input.TestTo,
+		IsDefault: input.IsDefault, Enabled: input.Enabled, CreatedBy: operatorID,
+	})
+	if err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return uint64(id), nil
+}
+
+// UpdateMailConfig rewrites one account, including its encrypted password.
+// An empty password is encrypted and stored as a real value. Promoting a row
+// to default demotes the previous one in the same transaction.
+func (r *AuthRepository) UpdateMailConfig(ctx context.Context, id uint64, input SaveMailConfigInput, operatorID uint64) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	q := r.qtx(tx)
+	current, err := q.GetMailConfigByID(ctx, int64(id))
+	if err != nil {
+		return err
+	}
+	if !input.Enabled && (current.IsDefault || input.IsDefault) {
+		return ErrDefaultMailConfig
+	}
+	if input.IsDefault {
+		if err := q.ClearOtherDefaultMailConfigs(ctx, int64(id)); err != nil {
+			return err
+		}
+	}
+	affected, err := q.UpdateMailConfigWithPassword(ctx, sqlcstore.UpdateMailConfigWithPasswordParams{
+		Name: input.Name, SmtpHost: input.SmtpHost, SmtpPort: int32(input.SmtpPort),
+		Encryption: input.Encryption, Username: input.Username,
+		PasswordEncrypted: input.PasswordEncrypted, SenderName: input.SenderName,
+		SenderEmail: input.SenderEmail, TestTo: input.TestTo,
+		IsDefault: input.IsDefault, Enabled: input.Enabled, UpdatedBy: operatorID, ID: int64(id),
+	})
+	if err != nil {
+		return err
+	}
+	if affected != 1 {
+		return ErrNotFound
+	}
+	return tx.Commit()
+}
+
+// UpdateMailConfigStatus toggles one account. The default cannot be disabled
+// because there would be no sender for invitations.
+func (r *AuthRepository) UpdateMailConfigStatus(ctx context.Context, id uint64, enabled bool, operatorID uint64) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	q := r.qtx(tx)
+	current, err := q.GetMailConfigByID(ctx, int64(id))
+	if err != nil {
+		return err
+	}
+	if !enabled && current.IsDefault {
+		return ErrDefaultMailConfig
+	}
+	affected, err := q.UpdateMailConfigStatus(ctx, sqlcstore.UpdateMailConfigStatusParams{
+		ID: int64(id), Enabled: enabled, UpdatedBy: operatorID,
+	})
+	if err != nil {
+		return err
+	}
+	if affected != 1 {
+		return ErrNotFound
+	}
+	return tx.Commit()
+}
+
+// SetDefaultMailConfig promotes an enabled account and demotes the previous
+// default. A disabled account is refused: DefaultMailConfig only sees enabled.
+func (r *AuthRepository) SetDefaultMailConfig(ctx context.Context, id uint64, operatorID uint64) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	q := r.qtx(tx)
+	current, err := q.GetMailConfigByID(ctx, int64(id))
+	if err != nil {
+		return err
+	}
+	if !current.Enabled {
+		return ErrDefaultMailDisabled
+	}
+	if !current.IsDefault {
+		if err := q.ClearOtherDefaultMailConfigs(ctx, int64(id)); err != nil {
+			return err
+		}
+		affected, err := q.SetMailConfigDefault(ctx, sqlcstore.SetMailConfigDefaultParams{
+			ID: int64(id), UpdatedBy: operatorID,
+		})
+		if err != nil {
+			return err
+		}
+		if affected != 1 {
+			return ErrNotFound
+		}
+	}
+	return tx.Commit()
+}
+
+// DeleteMailConfig soft deletes an account. The default is protected for the
+// same reason it cannot be disabled.
+func (r *AuthRepository) DeleteMailConfig(ctx context.Context, id uint64) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	q := r.qtx(tx)
+	current, err := q.GetMailConfigByID(ctx, int64(id))
+	if err != nil {
+		return err
+	}
+	if current.IsDefault {
+		return ErrDefaultMailConfig
+	}
+	affected, err := q.SoftDeleteMailConfig(ctx, sqlcstore.SoftDeleteMailConfigParams{
+		ID: int64(id), UpdatedBy: actorID(ctx),
+	})
+	if err != nil {
+		return err
+	}
+	if affected != 1 {
+		return ErrNotFound
 	}
 	return tx.Commit()
 }

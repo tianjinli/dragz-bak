@@ -383,7 +383,7 @@ function TenantConsole() {
     }
   };
 
-  const toggleStatus = async (row: PlatformTenant, enabled: boolean) => {
+  const applyToggleStatus = async (row: PlatformTenant, enabled: boolean) => {
     if (isDefaultTenant(row)) return;
     const key = `${row.id}:enabled`;
     setPending(key);
@@ -398,6 +398,26 @@ function TenantConsole() {
     } finally {
       setPending(undefined);
     }
+  };
+
+  const toggleStatus = (row: PlatformTenant, enabled: boolean) => {
+    if (isDefaultTenant(row)) return;
+    // Disabling locks every user of the tenant out until re-enabled, so the
+    // confirm names that blast radius before the operator commits. Enabling
+    // (which may also cancel a scheduled purge) applies directly.
+    if (!enabled) {
+      Modal.confirm({
+        title: t("crud.statusConfirmTitle"),
+        content: t("platform.disableTenantHint", {
+          name: String(row.name ?? row.slug ?? row.id),
+        }),
+        okText: t("common.confirm"),
+        cancelText: t("common.cancel"),
+        onOk: () => applyToggleStatus(row, enabled),
+      });
+      return;
+    }
+    void applyToggleStatus(row, enabled);
   };
 
   const schedulePurge = async (row: PlatformTenant, days: number) => {

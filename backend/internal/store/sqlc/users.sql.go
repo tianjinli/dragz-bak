@@ -675,6 +675,59 @@ func (q *Queries) ListActiveAdminTenants(ctx context.Context, userID uint64) ([]
 	return items, nil
 }
 
+const listUserTenants = `-- name: ListUserTenants :many
+SELECT m.tenant_id,
+  COALESCE(t.code, '') AS tenant_code,
+  COALESCE(t.name, '') AS tenant_name,
+  COALESCE(t.enabled, FALSE) AS tenant_enabled,
+  (t.id IS NOT NULL AND t.deleted_at IS NULL) AS tenant_live,
+  m.enabled AS member_enabled,
+  m.is_tenant_admin,
+  m.created_at
+FROM sys_tenant_member m
+LEFT JOIN sys_tenant t ON t.id = m.tenant_id
+WHERE m.user_id = $1
+ORDER BY m.tenant_id
+`
+
+type ListUserTenantsRow struct {
+	TenantID      int64     `json:"tenant_id"`
+	TenantCode    string    `json:"tenant_code"`
+	TenantName    string    `json:"tenant_name"`
+	TenantEnabled bool      `json:"tenant_enabled"`
+	TenantLive    bool      `json:"tenant_live"`
+	MemberEnabled bool      `json:"member_enabled"`
+	IsTenantAdmin bool      `json:"is_tenant_admin"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+
+// Every tenant membership row for a global account, disabled memberships
+// included so the list matches membership_count. The tenant is left-joined
+// because a purged tenant row may still be referenced.
+func (q *Queries) ListUserTenants(ctx context.Context, userID uint64) ([]ListUserTenantsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listUserTenants, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListUserTenantsRow{}
+	for rows.Next() {
+		var i ListUserTenantsRow
+		if err := rows.Scan(&i.TenantID, &i.TenantCode, &i.TenantName, &i.TenantEnabled,
+			&i.TenantLive, &i.MemberEnabled, &i.IsTenantAdmin, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listNoticeTargetUsers = `-- name: ListNoticeTargetUsers :many
 SELECT u.id, u.username, u.nickname
 FROM sys_user u

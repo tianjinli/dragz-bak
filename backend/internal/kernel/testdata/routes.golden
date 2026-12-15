@@ -1,4 +1,5 @@
-# routes.golden - P0 路由基线（169 条 = 19 公开 + 150 受保护）
+# routes.golden - P0 路由基线（182 条 = 19 公开 + 163 受保护）
+# 2026-12-16: 邮件配置实体化新增 7 条 platform 路由，复用新按钮 system:config:mail。
 # 2026-12-07: 菜单/翻译/配置/认证源/存储/字典/定时任务/插件 共 47 条路由改 platform 守卫。
 #            GET /api/system/menus 例外：改为 AnyOf(system:menu:query, system:role:query)，
 #            因为租户角色授权抽屉要靠它取 bound 内的菜单树（金样只记 AnyOf[0]）。
@@ -139,6 +140,13 @@ PUT|/api/system/storage-configs/:id/enabled|platform|system:config:storage|prote
 PUT|/api/system/storage-configs/:id/default|platform|system:config:storage|protected
 DELETE|/api/system/storage-configs/:id|platform|system:config:storage|protected
 POST|/api/system/storage-configs/:id/test|platform|system:config:storage|protected
+GET|/api/system/mail-configs|platform|-|protected
+POST|/api/system/mail-configs|platform|system:config:mail|protected
+PUT|/api/system/mail-configs/:id|platform|system:config:mail|protected
+PUT|/api/system/mail-configs/:id/enabled|platform|system:config:mail|protected
+PUT|/api/system/mail-configs/:id/default|platform|system:config:mail|protected
+DELETE|/api/system/mail-configs/:id|platform|system:config:mail|protected
+POST|/api/system/mail-configs/:id/test|platform|system:config:mail|protected
 GET|/api/system/dictionaries|platform|-|protected
 POST|/api/system/dictionaries|platform|system:dict:create|protected
 PUT|/api/system/dictionaries/:id|platform|system:dict:update|protected
@@ -226,10 +234,14 @@ DELETE|/api/tenant/invites/:id|system:member:invite|system:member:invite|protect
 PUT|/api/platform/tenants/:id|platform|platform|protected
 # 2026-12-04: 新增登录可读的 GET /api/system/configs/public（无权限码，UI 配置 store 专用）
 GET|/api/system/configs/public|-|-|protected
+# 2026-12-15: 登录可读的 GET /api/system/upload-limit（无权限码，上传弹窗显示服务端实际生效的大小上限）
+GET|/api/system/upload-limit|-|-|protected
 # 2026-12-05: 邮件配置测试发送 + 运维审计邮件日志（日志页按钮挂在 system_mail_log）
 POST|/api/system/mail/test|platform|system:config:update|protected
 GET|/api/system/mail-logs|system:mail-log:query|-|protected
 GET|/api/system/tenant-configs|system:tenantConfig:query|-|protected
 PUT|/api/system/tenant-configs/:key|system:tenantConfig:update|system:tenantConfig:update|protected
 DELETE|/api/system/tenant-configs/:key|system:tenantConfig:update|system:tenantConfig:update|protected
+# 2026-12-16: 用户管理点击租户数查看归属租户列表（platform 守卫，复用 system:user:query）
+GET|/api/system/users/:id/tenants|platform|-|protected
 GET|/api/example/ping|example:ping|-|protected

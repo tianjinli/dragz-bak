@@ -5,9 +5,11 @@ import (
 	"context"
 	"errors"
 	"mime"
+	"net"
 	"net/textproto"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestConfigValidate(t *testing.T) {
@@ -87,6 +89,44 @@ func TestDisplayFrom(t *testing.T) {
 	}
 	if got := displayFrom(cfg, Message{From: " inviter@example.com "}); got != "inviter@example.com" {
 		t.Fatalf("override sender = %q", got)
+	}
+}
+
+func TestTLSHandshakeIsBounded(t *testing.T) {
+	oldDial, oldConversation := dialTimeout, conversationTimeout
+	dialTimeout, conversationTimeout = 200*time.Millisecond, 300*time.Millisecond
+	t.Cleanup(func() { dialTimeout, conversationTimeout = oldDial, oldConversation })
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	defer ln.Close()
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		// Accept the TCP connection but never answer the TLS handshake.
+		<-done
+	}()
+
+	cfg := Config{
+		Host:       "127.0.0.1",
+		Port:       ln.Addr().(*net.TCPAddr).Port,
+		From:       "a@b.c",
+		Encryption: EncryptionTLS,
+	}
+	start := time.Now()
+	err = deliver(cfg, "a@b.c", "x@y.z", []byte("Subject: x\r\n\r\nbody"))
+	if err == nil {
+		t.Fatal("stalled TLS handshake should fail")
+	}
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Fatalf("TLS handshake took %s, deadline did not bound it", elapsed)
 	}
 }
 

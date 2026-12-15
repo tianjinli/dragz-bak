@@ -14,6 +14,7 @@ import (
 	"dragz-admin/backend/internal/pkg/ctxkey"
 	apierrors "dragz-admin/backend/internal/pkg/errors"
 	"dragz-admin/backend/internal/store"
+	"dragz-admin/backend/internal/validation"
 )
 
 type updateConfigRequest struct {
@@ -58,12 +59,44 @@ type saveStorageConfigRequest struct {
 	Enabled           bool   `json:"enabled"`
 }
 
+type saveMailConfigRequest struct {
+	Name        string `json:"name"`
+	SmtpHost    string `json:"smtpHost"`
+	SmtpPort    int    `json:"smtpPort"`
+	Encryption  string `json:"encryption"`
+	Username    string `json:"username"`
+	Password    string `json:"password"`
+	SenderName  string `json:"senderName"`
+	SenderEmail string `json:"senderEmail"`
+	TestTo      string `json:"testTo"`
+	IsDefault   bool   `json:"isDefault"`
+	Enabled     bool   `json:"enabled"`
+}
+
+// decryptForEdit turns a stored ciphertext into the plaintext the edit form
+// needs. An empty or undecryptable value degrades to an empty field: an empty
+// string is now a real value that clears the secret on save.
+func decryptForEdit(ctx *app.Context, value string) string {
+	if value == "" {
+		return ""
+	}
+	if plain, err := ctx.Secrets.Decrypt(value); err == nil {
+		return plain
+	}
+	return ""
+}
+
 func listConfigsHandler(ctx *app.Context) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		items, err := ctx.Auth.ListConfigs(r.Context(), r.URL.Query().Get("group"))
 		if err != nil {
 			fail(w, r, http.StatusInternalServerError, 50000, "errors.config_list_failed")
 			return
+		}
+		for i := range items {
+			if items[i].IsSecret {
+				items[i].Value = decryptForEdit(ctx, items[i].Value)
+			}
 		}
 		// Preset configs store label/remark as i18n message IDs.
 		ok(w, r, localizeList(r, items, "name", "remark"))
@@ -81,6 +114,40 @@ func listPublicConfigsHandler(ctx *app.Context) http.HandlerFunc {
 			return
 		}
 		ok(w, r, localizeList(r, items, "name", "remark"))
+	}
+}
+
+// defaultUploadLimitMb is the fallback shown to the client when no enabled
+// default storage backend exists. It matches the seeded storage config and
+// keeps the upload hint meaningful before an operator has configured storage.
+const defaultUploadLimitMb = 100
+
+// storageBytesToLimitMb rounds a configured byte ceiling the same way the
+// storage settings page displays maxFileSize: whole MiB, never zero for a
+// configured backend. A non-positive value means "no usable ceiling".
+func storageBytesToLimitMb(bytes uint64) int {
+	if bytes == 0 {
+		return 0
+	}
+	return int((bytes + (1<<20 - 1)) / (1 << 20))
+}
+
+// uploadLimitHandler exposes the upload size ceiling from the very same
+// default storage config the upload endpoint validates against. Login-only and
+// deliberately free of a permission code: every signed-in user needs the
+// number to render the dropzone hint, and it carries no secret. Returning the
+// effective value (instead of duplicating a constant in the UI) keeps the
+// hint and the server-side 413 verdict in lockstep when an operator changes
+// sys_storage_config.max_file_size.
+func uploadLimitHandler(ctx *app.Context) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		limitMb := defaultUploadLimitMb
+		if config, err := ctx.Auth.DefaultStorageConfig(r.Context()); err == nil {
+			if mb := storageBytesToLimitMb(config.MaxFileSize); mb > 0 {
+				limitMb = mb
+			}
+		}
+		ok(w, r, map[string]int{"maxFileSizeMb": limitMb})
 	}
 }
 
@@ -102,10 +169,6 @@ func updateConfigHandler(ctx *app.Context) http.HandlerFunc {
 		}
 		if err != nil {
 			fail(w, r, http.StatusInternalServerError, 50000, "errors.config_read_failed")
-			return
-		}
-		if metadata.IsSecret && (req.Value == "" || req.Value == "********") {
-			ok(w, r, map[string]bool{"success": true})
 			return
 		}
 		if errKey := configValueErrorKey(metadata, key, req.Value); errKey != "" {
@@ -279,6 +342,9 @@ func listAuthProvidersHandler(ctx *app.Context) http.HandlerFunc {
 			fail(w, r, http.StatusInternalServerError, 50000, "errors.oauth_provider_list_failed")
 			return
 		}
+		for i := range items {
+			items[i].ClientSecret = decryptForEdit(ctx, items[i].ClientSecret)
+		}
 		ok(w, r, items)
 	}
 }
@@ -286,7 +352,7 @@ func listAuthProvidersHandler(ctx *app.Context) http.HandlerFunc {
 func createAuthProviderHandler(ctx *app.Context) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req saveAuthProviderRequest
-		if !decode(w, r, &req) || !validateAuthProvider(w, r, req, true) {
+		if !decode(w, r, &req) || !validateAuthProvider(w, r, req) {
 			return
 		}
 		secret, err := ctx.Secrets.Encrypt(req.ClientSecret)
@@ -312,21 +378,16 @@ func updateAuthProviderHandler(ctx *app.Context) http.HandlerFunc {
 			return
 		}
 		var req saveAuthProviderRequest
-		if !decode(w, r, &req) || !validateAuthProvider(w, r, req, false) {
+		if !decode(w, r, &req) || !validateAuthProvider(w, r, req) {
 			return
 		}
-		keepSecret := req.ClientSecret == "" || req.ClientSecret == "********"
-		secret := ""
-		var err error
-		if !keepSecret {
-			secret, err = ctx.Secrets.Encrypt(req.ClientSecret)
-			if err != nil {
-				fail(w, r, http.StatusInternalServerError, 50000, "errors.oauth_provider_encrypt_failed")
-				return
-			}
+		secret, err := ctx.Secrets.Encrypt(req.ClientSecret)
+		if err != nil {
+			fail(w, r, http.StatusInternalServerError, 50000, "errors.oauth_provider_encrypt_failed")
+			return
 		}
 		operatorID, _ := currentUserID(r.Context())
-		if err := ctx.Auth.UpdateAuthProvider(r.Context(), id, authProviderInput(req, secret), keepSecret, operatorID); err != nil {
+		if err := ctx.Auth.UpdateAuthProvider(r.Context(), id, authProviderInput(req, secret), operatorID); err != nil {
 			writeSettingsError(w, r, err)
 			return
 		}
@@ -376,6 +437,10 @@ func listStorageConfigsHandler(ctx *app.Context) http.HandlerFunc {
 			fail(w, r, http.StatusInternalServerError, 50000, "errors.storage_config_load_failed")
 			return
 		}
+		for i := range items {
+			items[i].AccessKey = decryptForEdit(ctx, items[i].AccessKey)
+			items[i].SecretKey = decryptForEdit(ctx, items[i].SecretKey)
+		}
 		items = localizePreset(r, ctx.Auth, items,
 			func(s store.StorageConfig) []string { return []string{"storage." + s.StorageType} },
 			func(s *store.StorageConfig, v map[string]string) {
@@ -390,7 +455,7 @@ func listStorageConfigsHandler(ctx *app.Context) http.HandlerFunc {
 func createStorageConfigHandler(ctx *app.Context) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req saveStorageConfigRequest
-		if !decode(w, r, &req) || !validateStorageConfig(w, r, req, true) {
+		if !decode(w, r, &req) || !validateStorageConfig(w, r, req) {
 			return
 		}
 		accessKey, secretKey, err := encryptStorageSecrets(ctx, req.AccessKey, req.SecretKey)
@@ -436,19 +501,13 @@ func updateStorageConfigHandler(ctx *app.Context) http.HandlerFunc {
 			return
 		}
 		var req saveStorageConfigRequest
-		if !decode(w, r, &req) || !validateStorageConfig(w, r, req, false) {
+		if !decode(w, r, &req) || !validateStorageConfig(w, r, req) {
 			return
 		}
-		keepAccessKey := req.AccessKey == "" || req.AccessKey == "********"
-		keepSecretKey := req.SecretKey == "" || req.SecretKey == "********"
-		accessKey, secretKey := "", ""
-		var err error
-		if !keepAccessKey || !keepSecretKey {
-			accessKey, secretKey, err = encryptStorageSecrets(ctx, optionalSecret(req.AccessKey, keepAccessKey), optionalSecret(req.SecretKey, keepSecretKey))
-			if err != nil {
-				fail(w, r, http.StatusInternalServerError, 50000, "errors.storage_encrypt_failed")
-				return
-			}
+		accessKey, secretKey, err := encryptStorageSecrets(ctx, req.AccessKey, req.SecretKey)
+		if err != nil {
+			fail(w, r, http.StatusInternalServerError, 50000, "errors.storage_encrypt_failed")
+			return
 		}
 		operatorID, _ := currentUserID(r.Context())
 		input := storageConfigInput(req, accessKey, secretKey)
@@ -458,7 +517,7 @@ func updateStorageConfigHandler(ctx *app.Context) http.HandlerFunc {
 			return
 		}
 		input.Name = save.SourceName()
-		if err := ctx.Auth.UpdateStorageConfig(r.Context(), id, input, keepAccessKey, keepSecretKey, operatorID); err != nil {
+		if err := ctx.Auth.UpdateStorageConfig(r.Context(), id, input, operatorID); err != nil {
 			writeSettingsError(w, r, err)
 			return
 		}
@@ -522,6 +581,121 @@ func deleteStorageConfigHandler(ctx *app.Context) http.HandlerFunc {
 	}
 }
 
+func listMailConfigsHandler(ctx *app.Context) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		items, err := ctx.Auth.ListMailConfigs(r.Context())
+		if err != nil {
+			fail(w, r, http.StatusInternalServerError, 50000, "errors.mail_config_load_failed")
+			return
+		}
+		// The edit form echoes the SMTP password in plaintext (原文回显), so the
+		// list decrypts the ciphertext before it leaves the server.
+		for i := range items {
+			items[i].Password = decryptForEdit(ctx, items[i].Password)
+		}
+		ok(w, r, items)
+	}
+}
+
+func createMailConfigHandler(ctx *app.Context) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var req saveMailConfigRequest
+		if !decode(w, r, &req) || !validateMailConfig(w, r, req) {
+			return
+		}
+		password, err := ctx.Secrets.Encrypt(req.Password)
+		if err != nil {
+			fail(w, r, http.StatusInternalServerError, 50000, "errors.mail_config_encrypt_failed")
+			return
+		}
+		operatorID, _ := currentUserID(r.Context())
+		id, err := ctx.Auth.CreateMailConfig(r.Context(), mailConfigInput(req, password), operatorID)
+		if err != nil {
+			writeSettingsError(w, r, err)
+			return
+		}
+		ok(w, r, map[string]uint64{"id": id})
+	}
+}
+
+func updateMailConfigHandler(ctx *app.Context) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, valid := pathID(r)
+		if !valid {
+			fail(w, r, http.StatusBadRequest, 40001, "errors.mail_config_id_invalid")
+			return
+		}
+		var req saveMailConfigRequest
+		if !decode(w, r, &req) || !validateMailConfig(w, r, req) {
+			return
+		}
+		// The list echoes the password in plaintext. An empty string is a real
+		// value: it is encrypted and stored, which clears the SMTP password.
+		password, err := ctx.Secrets.Encrypt(req.Password)
+		if err != nil {
+			fail(w, r, http.StatusInternalServerError, 50000, "errors.mail_config_encrypt_failed")
+			return
+		}
+		operatorID, _ := currentUserID(r.Context())
+		if err := ctx.Auth.UpdateMailConfig(r.Context(), id, mailConfigInput(req, password), operatorID); err != nil {
+			writeSettingsError(w, r, err)
+			return
+		}
+		ok(w, r, map[string]bool{"success": true})
+	}
+}
+
+func updateMailConfigStatusHandler(ctx *app.Context) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, valid := pathID(r)
+		if !valid {
+			fail(w, r, http.StatusBadRequest, 40001, "errors.mail_config_id_invalid")
+			return
+		}
+		var req updateEnabledRequest
+		if !decode(w, r, &req) {
+			return
+		}
+		operatorID, _ := currentUserID(r.Context())
+		if err := ctx.Auth.UpdateMailConfigStatus(r.Context(), id, req.Enabled, operatorID); err != nil {
+			writeSettingsError(w, r, err)
+			return
+		}
+		ok(w, r, map[string]bool{"success": true})
+	}
+}
+
+func setDefaultMailConfigHandler(ctx *app.Context) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, valid := pathID(r)
+		if !valid {
+			fail(w, r, http.StatusBadRequest, 40001, "errors.mail_config_id_invalid")
+			return
+		}
+		operatorID, _ := currentUserID(r.Context())
+		if err := ctx.Auth.SetDefaultMailConfig(r.Context(), id, operatorID); err != nil {
+			writeSettingsError(w, r, err)
+			return
+		}
+		ok(w, r, map[string]bool{"success": true})
+	}
+}
+
+func deleteMailConfigHandler(ctx *app.Context) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, valid := pathID(r)
+		if !valid {
+			fail(w, r, http.StatusBadRequest, 40001, "errors.mail_config_id_invalid")
+			return
+		}
+		if err := ctx.Auth.DeleteMailConfig(r.Context(), id); err != nil {
+			writeSettingsError(w, r, err)
+			return
+		}
+		ok(w, r, map[string]bool{"success": true})
+	}
+}
+
 // configIntEffectiveWithDefault reads a numeric config value inside [min, max]
 // against the merged tenant-effective read path; missing, malformed or
 // out-of-range values keep the caller's built-in default. A non-zero tenantID
@@ -567,13 +741,9 @@ func validateConfigValue(valueType, value string) bool {
 	}
 }
 
-func validateAuthProvider(w http.ResponseWriter, r *http.Request, req saveAuthProviderRequest, create bool) bool {
+func validateAuthProvider(w http.ResponseWriter, r *http.Request, req saveAuthProviderRequest) bool {
 	if strings.TrimSpace(req.ProviderType) == "" || strings.TrimSpace(req.Name) == "" || strings.TrimSpace(req.ClientID) == "" {
 		fail(w, r, http.StatusBadRequest, 40001, "errors.oauth_provider_fields_invalid")
-		return false
-	}
-	if create && req.ClientSecret == "" {
-		fail(w, r, http.StatusBadRequest, 40001, "errors.oauth_client_secret_required")
 		return false
 	}
 	for _, endpoint := range []struct {
@@ -623,7 +793,49 @@ func authProviderInput(req saveAuthProviderRequest, encryptedSecret string) stor
 	}
 }
 
-func validateStorageConfig(w http.ResponseWriter, r *http.Request, req saveStorageConfigRequest, create bool) bool {
+func validateMailConfig(w http.ResponseWriter, r *http.Request, req saveMailConfigRequest) bool {
+	if strings.TrimSpace(req.Name) == "" || strings.TrimSpace(req.SmtpHost) == "" {
+		fail(w, r, http.StatusBadRequest, 40001, "errors.mail_config_fields_invalid")
+		return false
+	}
+	// SMTP 账号 is required; the password may be empty and is then cleared.
+	if strings.TrimSpace(req.Username) == "" {
+		fail(w, r, http.StatusBadRequest, 40001, "errors.mail_config_username_required")
+		return false
+	}
+	if req.SmtpPort < 1 || req.SmtpPort > 65535 {
+		fail(w, r, http.StatusBadRequest, 40001, "errors.mail_config_port_invalid")
+		return false
+	}
+	if req.Encryption != "tls" && req.Encryption != "starttls" {
+		fail(w, r, http.StatusBadRequest, 40001, "errors.mail_config_encryption_invalid")
+		return false
+	}
+	// 发件人 / 发件邮箱 are optional; the address must be well-formed when given.
+	if senderEmail := strings.TrimSpace(req.SenderEmail); senderEmail != "" {
+		if err := validation.ValidateEmail(senderEmail); err != nil {
+			fail(w, r, http.StatusBadRequest, 40001, "errors.mail_config_sender_email_invalid")
+			return false
+		}
+	}
+	if err := validation.ValidateEmail(strings.TrimSpace(req.TestTo)); err != nil {
+		fail(w, r, http.StatusBadRequest, 40001, "errors.mail_config_test_to_invalid")
+		return false
+	}
+	return true
+}
+
+func mailConfigInput(req saveMailConfigRequest, passwordEncrypted string) store.SaveMailConfigInput {
+	return store.SaveMailConfigInput{
+		Name: strings.TrimSpace(req.Name), SmtpHost: strings.TrimSpace(req.SmtpHost),
+		SmtpPort: req.SmtpPort, Encryption: req.Encryption,
+		Username: strings.TrimSpace(req.Username), PasswordEncrypted: passwordEncrypted,
+		SenderName: strings.TrimSpace(req.SenderName), SenderEmail: strings.TrimSpace(req.SenderEmail),
+		TestTo: strings.TrimSpace(req.TestTo), IsDefault: req.IsDefault, Enabled: req.Enabled,
+	}
+}
+
+func validateStorageConfig(w http.ResponseWriter, r *http.Request, req saveStorageConfigRequest) bool {
 	if strings.TrimSpace(req.Name) == "" || (req.StorageType != "local" && req.StorageType != "s3") {
 		fail(w, r, http.StatusBadRequest, 40001, "errors.storage_fields_invalid")
 		return false
@@ -634,10 +846,6 @@ func validateStorageConfig(w http.ResponseWriter, r *http.Request, req saveStora
 	}
 	if req.StorageType == "s3" && (strings.TrimSpace(req.Endpoint) == "" || strings.TrimSpace(req.Bucket) == "") {
 		fail(w, r, http.StatusBadRequest, 40001, "errors.storage_s3_endpoint_required")
-		return false
-	}
-	if create && req.StorageType == "s3" && (req.AccessKey == "" || req.SecretKey == "") {
-		fail(w, r, http.StatusBadRequest, 40001, "errors.storage_s3_keys_required")
 		return false
 	}
 	if req.MaxFileSize == 0 {
@@ -667,13 +875,6 @@ func encryptStorageSecrets(ctx *app.Context, accessKey, secretKey string) (strin
 	}
 	encryptedSecretKey, err := ctx.Secrets.Encrypt(secretKey)
 	return encryptedAccessKey, encryptedSecretKey, err
-}
-
-func optionalSecret(value string, keep bool) string {
-	if keep {
-		return ""
-	}
-	return value
 }
 
 func writeSettingsError(w http.ResponseWriter, r *http.Request, err error) {

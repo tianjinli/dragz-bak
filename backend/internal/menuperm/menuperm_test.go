@@ -11,6 +11,7 @@ func TestParentCandidates(t *testing.T) {
 		"system:user:create":      {"system_user", "system"},
 		"system:dict:item:create": {"system_dict_item", "system_dict", "system"},
 		"system:config:storage":   {"system_config", "system"},
+		"system:config:mail":      {"system_config", "system"},
 		// Hyphens in permission codes map to underscores in menu codes.
 		"system:login-log:query": {"system_login_log", "system"},
 		"example:ping":           {"example"},
@@ -40,6 +41,7 @@ func TestName(t *testing.T) {
 		"system:file:upload":          "上传文件",
 		"system:config:auth-provider": "第三方登录",
 		"system:config:storage":       "存储配置",
+		"system:config:mail":          "邮件配置",
 		"system:plugin:query":         "查询插件",
 		// Unknown segments fall back to the raw code so the UI never shows
 		// an empty row.
@@ -84,6 +86,7 @@ func TestNameEn(t *testing.T) {
 		"system:file:upload":          "Upload File",
 		"system:config:auth-provider": "Third-party Login",
 		"system:config:storage":       "Storage Config",
+		"system:config:mail":          "Mail Config",
 		"system:plugin:query":         "Query Plugin",
 		// Unknown segments fall back to the raw code, same as Name.
 		"unknown:thing:create": "unknown:thing:create",

@@ -377,9 +377,9 @@ describe('DictionaryPage preview', () => {
     expect(within(firstDialog).getByRole('radio', { name: '男' })).toBeChecked();
     fireEvent.click(within(firstDialog).getByRole('button', { name: 'Close' }));
 
-    fireEvent.click(within(dictionaryItemRow('女')).getByRole('switch', { name: '是否默认' }));
+    fireEvent.click(within(dictionaryItemRow('女')).getByRole('button', { name: '设为默认' }));
     await waitFor(() => expect(apiMocks.updateDictionaryItemApi).toHaveBeenCalledWith(11, expect.objectContaining({ isDefault: true })));
-    await waitFor(() => expect(within(dictionaryItemRow('女')).getByRole('switch', { name: '是否默认' })).toHaveAttribute('aria-checked', 'true'));
+    await waitFor(() => expect(within(dictionaryItemRow('女')).getByRole('img', { name: '默认' })).toBeInTheDocument());
 
     fireEvent.click(within(typeRow).getByRole('button', { name: '预览' }));
     const secondDialog = await screen.findByRole('dialog', { name: /性别.*预览/ });
@@ -426,7 +426,9 @@ describe('DictionaryPage items table', () => {
 
     const addItem = screen.getByRole('button', { name: '新增字典项' });
     expect(addItem).not.toHaveTextContent('新增字典项');
-    expect(screen.getAllByRole('switch', { name: '是否默认' }).filter((node) => node.getAttribute('aria-checked') === 'true')).toHaveLength(1);
+    expect(screen.getAllByRole('img', { name: '默认' })).toHaveLength(1);
+    expect(within(dictionaryItemRow('男')).getByRole('img', { name: '默认' })).toBeInTheDocument();
+    expect(within(dictionaryItemRow('女')).queryByRole('img', { name: '默认' })).toBeNull();
     expect(screen.getByText('备注')).toBeInTheDocument();
     const defaultRow = screen.getByText('男').parentElement?.parentElement;
     expect(defaultRow).not.toHaveTextContent('—');
@@ -437,6 +439,62 @@ describe('DictionaryPage items table', () => {
       enabled: false,
       isDefault: true,
     })));
+  });
+
+  it('offers a set-default action in the item operations column', async () => {
+    apiMocks.listDictionaryTypesApi.mockResolvedValue([
+      { id: 1, name: '性别', code: 'gender', isSystem: false, itemCount: 3 },
+    ]);
+    apiMocks.listDictionaryItemsApi.mockResolvedValue([
+      { id: 10, label: '男', value: '1', color: 'blue', sort: 0, enabled: true, isDefault: true },
+      { id: 11, label: '女', value: '2', color: 'pink', sort: 1, enabled: true, isDefault: false },
+      { id: 12, label: '停用', value: '3', color: 'red', sort: 2, enabled: false, isDefault: false },
+    ]);
+    apiMocks.updateDictionaryItemApi.mockResolvedValue(undefined);
+
+    render(<StrictMode><DictionaryPage /></StrictMode>);
+    fireEvent.click(await findDictionaryType('性别'));
+    await waitFor(() => expect(dictionaryItemRow('停用')).toBeTruthy());
+
+    expect(within(dictionaryItemRow('男')).queryByRole('button', { name: '设为默认' })).toBeNull();
+    expect(within(dictionaryItemRow('男')).getByRole('button', { name: '清除默认' })).toBeInTheDocument();
+    const femaleAction = within(dictionaryItemRow('女')).getByRole('button', { name: '设为默认' });
+    expect(femaleAction).toBeEnabled();
+    expect(within(dictionaryItemRow('停用')).getByRole('button', { name: '设为默认' })).toBeDisabled();
+
+    fireEvent.click(femaleAction);
+    await waitFor(() =>
+      expect(apiMocks.updateDictionaryItemApi).toHaveBeenCalledWith(
+        11,
+        expect.objectContaining({ isDefault: true }),
+      ),
+    );
+  });
+
+  it('clears the only default item', async () => {
+    apiMocks.listDictionaryTypesApi.mockResolvedValue([
+      { id: 1, name: '性别', code: 'gender', isSystem: false, itemCount: 1 },
+    ]);
+    apiMocks.listDictionaryItemsApi.mockResolvedValue([
+      { id: 10, label: '男', value: '1', color: 'blue', sort: 0, enabled: true, isDefault: true },
+    ]);
+    apiMocks.updateDictionaryItemApi.mockResolvedValue(undefined);
+
+    render(<StrictMode><DictionaryPage /></StrictMode>);
+    fireEvent.click(await findDictionaryType('性别'));
+    await waitFor(() => expect(dictionaryItemRow('男')).toBeTruthy());
+    expect(within(dictionaryItemRow('男')).getByRole('img', { name: '默认' })).toBeInTheDocument();
+
+    fireEvent.click(within(dictionaryItemRow('男')).getByRole('button', { name: '清除默认' }));
+    await waitFor(() =>
+      expect(apiMocks.updateDictionaryItemApi).toHaveBeenCalledWith(
+        10,
+        expect.objectContaining({ isDefault: false }),
+      ),
+    );
+    await waitFor(() =>
+      expect(within(dictionaryItemRow('男')).queryByRole('img', { name: '默认' })).toBeNull(),
+    );
   });
 
   it('keeps the value field editable when creating a dictionary item', async () => {

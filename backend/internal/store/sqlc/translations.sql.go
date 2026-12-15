@@ -552,13 +552,15 @@ WHERE NOT EXISTS (
     WHERE t.code = e.code AND t.lang = $1
   )
   AND ($2::text = '' OR e.code ILIKE $2::text OR e.source ILIKE $2::text)
+  AND ($3::text = '' OR starts_with(e.code, $3::text || '.'))
 ORDER BY e.code
 LIMIT 200
 `
 
 type ListUntranslatedEntitiesParams struct {
-	Lang    string `json:"lang"`
-	Column2 string `json:"column_2"`
+	Lang      string `json:"lang"`
+	Column2   string `json:"column_2"`
+	Namespace string `json:"namespace"`
 }
 
 type ListUntranslatedEntitiesRow struct {
@@ -567,13 +569,14 @@ type ListUntranslatedEntitiesRow struct {
 }
 
 // Preset entities that have no translation in the given language; these are
-// the choices offered by the "new translation" form. A code deleted from the
-// page stays here on purpose: saving it again is how the operator restores
-// it to the list. Its old source text, however, is deliberately not offered:
-// deleting the row means the operator starts with a blank Chinese field
-// instead of silently carrying the pre-delete wording into the new record.
+// the choices offered by the "new translation" form. A non-empty namespace
+// restricts the choices to that group. A code deleted from the page stays here
+// on purpose: saving it again is how the operator restores it to the list. Its
+// old source text, however, is deliberately not offered: deleting the row means
+// the operator starts with a blank Chinese field instead of silently carrying
+// the pre-delete wording into the new record.
 func (q *Queries) ListUntranslatedEntities(ctx context.Context, arg ListUntranslatedEntitiesParams) ([]ListUntranslatedEntitiesRow, error) {
-	rows, err := q.db.QueryContext(ctx, listUntranslatedEntities, arg.Lang, arg.Column2)
+	rows, err := q.db.QueryContext(ctx, listUntranslatedEntities, arg.Lang, arg.Column2, arg.Namespace)
 	if err != nil {
 		return nil, err
 	}

@@ -362,10 +362,17 @@ export interface FieldConfig {
   /** Summary under the title when a boolean switch is off. */
   switchDescriptionOff?: string;
   /**
+   * Help text shown on hover of the icon beside a switch setting row's title.
+   * Only rendered for switch fields that use SwitchSettingRow.
+   */
+  tooltip?: string;
+  /**
    * 字段说明，直接展示在控件下方（Form.Item extra，样式同 `.config-form-extra`）。
    * 例如 Cron / 邮箱 / URL 示例、「留空保持不变」、校验规则等。
    */
-  extra?: string;
+  extra?: string | ((ctx: { editing: boolean }) => string | undefined);
+  /** Unit text rendered inside a number field's trailing slot, e.g. `MB` / `天`. */
+  unit?: string;
   key: string;
   label: string;
   mode?: "multiple" | "tags";
@@ -402,6 +409,13 @@ export interface FieldConfig {
   ) => Promise<string | undefined>;
   remoteSearch?: boolean;
   required?: boolean;
+  /**
+   * Conditional required marker (asterisk) derived from other form values —
+   * e.g. local storage needs a path while S3 uses endpoint/bucket instead.
+   * Pair with `rules` for the actual validation message; this only decides
+   * whether the field is marked required.
+   */
+  requiredWhen?: (context: FieldRulesContext) => boolean;
   /** Keep required fixed-option selects as a dropdown instead of a segmented control. */
   selectAsDropdown?: boolean;
   /** Select / TreeSelect: allow typing to filter options (default true). */
@@ -466,8 +480,15 @@ export interface FieldConfig {
   visibleWhen?: (getFieldValue: (name: string) => unknown) => boolean;
 }
 
-function resolveFieldHelpText(field: FieldConfig): string | undefined {
-  return field.extra ?? field.placeholder;
+function resolveFieldHelpText(
+  field: FieldConfig,
+  editing: boolean,
+): string | undefined {
+  const extra =
+    typeof field.extra === "function"
+      ? field.extra({ editing })
+      : field.extra;
+  return extra ?? field.placeholder;
 }
 
 function isSwitchSettingField(
@@ -2221,7 +2242,7 @@ export function ResourceCrudPage({
               const type =
                 field.typeWhen?.((name) => form.getFieldValue(name)) ??
                 (editing ? field.type : (field.typeOnCreate ?? field.type));
-              const fieldHelp = resolveFieldHelpText(field);
+              const fieldHelp = resolveFieldHelpText(field, editing);
               const placeholder = resolveControlPlaceholder(
                 field,
                 fieldPlaceholders[field.key],
@@ -2231,6 +2252,7 @@ export function ResourceCrudPage({
                   <NumberStepper
                     disabled={isFieldLocked(field)}
                     label={field.label}
+                    suffix={field.unit}
                   />
                 ) : type === "icon" ? (
                   <IconPicker disabled={isFieldLocked(field)} />
@@ -2251,6 +2273,7 @@ export function ResourceCrudPage({
                       }
                       disabled={isFieldLocked(field)}
                       title={field.label}
+                      tooltip={field.tooltip}
                     />
                   ) : (
                     <Switch
@@ -2538,6 +2561,13 @@ export function ResourceCrudPage({
                     ]
                   : []),
               ];
+              const conditionalRequired = field.requiredWhen?.({
+                editing,
+                getFieldValue: (name) => form.getFieldValue(name),
+              });
+              const itemRequired = Boolean(field.required || conditionalRequired)
+                ? true
+                : undefined;
               const switchSettingRow = isSwitchSettingField(field, type);
               const sharedItemProps = {
                 className: switchSettingRow
@@ -2547,6 +2577,7 @@ export function ResourceCrudPage({
                 extra: switchSettingRow ? undefined : fieldHelp,
                 label: switchSettingRow ? undefined : field.label,
                 name: field.key,
+                required: itemRequired,
                 rules: fieldRules,
                 validateTrigger:
                   type === "rich-text" ? ["onBlur", "onSubmit"] : undefined,

@@ -510,10 +510,12 @@ type TranslationCandidate struct {
 }
 
 // UntranslatedEntities lists preset entities without a translation in lang.
-func (r *AuthRepository) UntranslatedEntities(ctx context.Context, lang, keyword string) ([]TranslationCandidate, error) {
+// A non-empty namespace restricts the choices to that group's code prefix.
+func (r *AuthRepository) UntranslatedEntities(ctx context.Context, lang, keyword, namespace string) ([]TranslationCandidate, error) {
 	rows, err := r.queries.ListUntranslatedEntities(ctx, sqlcstore.ListUntranslatedEntitiesParams{
-		Lang:    lang,
-		Column2: translationPattern(keyword),
+		Lang:      lang,
+		Column2:   translationPattern(keyword),
+		Namespace: namespace,
 	})
 	if err != nil {
 		return nil, err

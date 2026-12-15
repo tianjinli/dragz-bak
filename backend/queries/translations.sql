@@ -69,6 +69,7 @@ WHERE NOT EXISTS (
     WHERE t.code = e.code AND t.lang = $1
   )
   AND ($2::text = '' OR e.code ILIKE $2::text OR e.source ILIKE $2::text)
+  AND ($3::text = '' OR starts_with(e.code, $3::text || '.'))
 ORDER BY e.code
 LIMIT 200;
 

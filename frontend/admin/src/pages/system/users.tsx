@@ -1,12 +1,14 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Button, Form, Input, Modal, message } from "antd";
+import { Button, Form, Input, Modal, Table, Tag, message } from "antd";
 import { KeyRound } from "lucide-react";
 import {
   getUserApi,
+  listUserTenantsApi,
   resetUserPasswordApi,
   storageFileContentUrl,
   type ResourceRecord,
+  type UserTenant,
 } from "@/api/system";
 import {
   GENDER_CODE_TO_NUMBER,
@@ -33,9 +35,11 @@ import {
   usernameError,
 } from "@/utils/user-validation";
 import { createdAtColumn, enabledField } from "./resource-page";
+import { formatDateTime } from "@/utils/format-time";
 
 function userColumns(
   onPreviewAvatar: (file: ResourceRecord) => void,
+  onShowTenants: (record: ResourceRecord) => void,
   genderNumberLabelMap: Record<number, string>,
 ): ColumnConfig[] {
   return [
@@ -83,6 +87,19 @@ function userColumns(
       title: i18n.t("system.users.membershipCount"),
       dataIndex: "membershipCount",
       width: 110,
+      render: (value, record) => {
+        const count = Number(value) || 0;
+        if (count <= 0) return 0;
+        return (
+          <Button
+            style={{ padding: 0 }}
+            type="link"
+            onClick={() => onShowTenants(record)}
+          >
+            {count}
+          </Button>
+        );
+      },
     },
     {
       title: i18n.t("common.status"),
@@ -205,6 +222,10 @@ export function UserPage() {
   const [previewFile, setPreviewFile] = useState<ResourceRecord | null>(null);
   const [resetSaving, setResetSaving] = useState(false);
   const [resetForm] = Form.useForm();
+  const [tenantsTarget, setTenantsTarget] = useState<ResourceRecord | null>(null);
+  const [userTenants, setUserTenants] = useState<UserTenant[]>([]);
+  const [tenantsLoading, setTenantsLoading] = useState(false);
+  const tenantsRequestRef = useRef(0);
   const { items: genderDict } = useDictionaryValues("user_sex");
   // Dictionary value is a string code; the user record stores a SMALLINT.
   // Build both directions once so the table and the form stay in sync.
@@ -230,9 +251,95 @@ export function UserPage() {
     () => userFields(passwordMinLength, genderOptions),
     [passwordMinLength, genderOptions, i18n.language],
   );
+  const openTenants = useCallback(async (record: ResourceRecord) => {
+    const requestId = ++tenantsRequestRef.current;
+    setTenantsTarget(record);
+    setUserTenants([]);
+    setTenantsLoading(true);
+    try {
+      const result = await listUserTenantsApi(Number(record.id));
+      if (requestId === tenantsRequestRef.current) {
+        setUserTenants(result?.items ?? []);
+      }
+    } catch {
+      if (requestId === tenantsRequestRef.current) setUserTenants([]);
+    } finally {
+      if (requestId === tenantsRequestRef.current) setTenantsLoading(false);
+    }
+  }, []);
+  const closeTenants = () => {
+    tenantsRequestRef.current += 1;
+    setTenantsTarget(null);
+    setUserTenants([]);
+    setTenantsLoading(false);
+  };
   const columns = useMemo(
-    () => userColumns(setPreviewFile, genderNumberLabelMap),
-    [genderNumberLabelMap, i18n.language],
+    () => userColumns(setPreviewFile, (record) => void openTenants(record), genderNumberLabelMap),
+    [genderNumberLabelMap, openTenants, i18n.language],
+  );
+  const tenantColumns = useMemo(
+    () => [
+      {
+        title: t("system.users.tenantName"),
+        dataIndex: "tenantName",
+        width: 180,
+        align: "center" as const,
+        render: (value: string, row: UserTenant) =>
+          value || row.tenantCode || `#${row.tenantId}`,
+      },
+      {
+        title: t("system.users.tenantCode"),
+        dataIndex: "tenantCode",
+        width: 130,
+        align: "center" as const,
+      },
+      {
+        title: t("system.users.tenantStatus"),
+        dataIndex: "tenantEnabled",
+        width: 110,
+        align: "center" as const,
+        render: (value: boolean, row: UserTenant) => {
+          if (row.tenantDeleted) return <Tag>{t("system.users.tenantDeleted")}</Tag>;
+          return value ? (
+            <Tag color="success">{t("common.enabled")}</Tag>
+          ) : (
+            <Tag color="error">{t("common.disabled")}</Tag>
+          );
+        },
+      },
+      {
+        title: t("system.users.memberStatus"),
+        dataIndex: "memberEnabled",
+        width: 110,
+        align: "center" as const,
+        render: (value: boolean) =>
+          value ? (
+            <Tag color="success">{t("common.enabled")}</Tag>
+          ) : (
+            <Tag>{t("common.disabled")}</Tag>
+          ),
+      },
+      {
+        title: t("system.users.tenantAdmin"),
+        dataIndex: "isTenantAdmin",
+        width: 110,
+        align: "center" as const,
+        render: (value: boolean) =>
+          value ? (
+            <Tag color="processing">{t("system.users.tenantAdminYes")}</Tag>
+          ) : (
+            t("system.users.tenantAdminNo")
+          ),
+      },
+      {
+        title: t("system.users.joinedAt"),
+        dataIndex: "joinedAt",
+        width: 170,
+        align: "center" as const,
+        render: (value: string) => (value ? formatDateTime(value) : "—"),
+      },
+    ],
+    [i18n.language],
   );
   // The platform user console lists every global account. The backend honours
   // this only on the Platform-gated user routes.
@@ -371,6 +478,25 @@ export function UserPage() {
         file={previewFile}
         onClose={() => setPreviewFile(null)}
       />
+      <Modal
+        footer={null}
+        open={!!tenantsTarget}
+        title={t("system.users.userTenantsTitle", {
+          name: String(tenantsTarget?.username ?? ""),
+        })}
+        width={860}
+        onCancel={closeTenants}
+      >
+        <Table<UserTenant>
+          columns={tenantColumns}
+          dataSource={userTenants}
+          loading={tenantsLoading}
+          locale={{ emptyText: t("system.users.userTenantsEmpty") }}
+          pagination={false}
+          rowKey="tenantId"
+          size="small"
+        />
+      </Modal>
       <Modal
         confirmLoading={resetSaving}
         okText={t("common.confirm")}

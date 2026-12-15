@@ -79,14 +79,14 @@ func TestTestMailConfigUsesFormValues(t *testing.T) {
 		Port:       "587",
 		Encryption: "starttls",
 		Username:   "new@example.com",
-		Password:   "********",
+		Password:   "form-secret",
 	}
 	cfg := testMailConfig(req, saved)
 	if cfg.Host != "smtp.new.example.com" || cfg.Port != 587 || cfg.Encryption != "starttls" {
 		t.Fatalf("form values not applied: %+v", cfg)
 	}
-	if cfg.From != "new@example.com" || cfg.Password != "saved-secret" {
-		t.Fatalf("derived sender or masked password wrong: %+v", cfg)
+	if cfg.From != "new@example.com" || cfg.Password != "form-secret" {
+		t.Fatalf("derived sender or form password wrong: %+v", cfg)
 	}
 
 	req.Port = ""

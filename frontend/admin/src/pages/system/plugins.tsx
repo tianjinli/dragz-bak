@@ -54,7 +54,7 @@ export function PluginPage() {
     void useAuthStore.getState().loadAccess().catch(() => undefined);
   };
 
-  const toggle = async (row: PluginRecord, next: boolean) => {
+  const applyToggle = async (row: PluginRecord, next: boolean) => {
     setPending(row.id);
     try {
       await updatePluginEnabledApi(row.id, next);
@@ -68,6 +68,25 @@ export function PluginPage() {
     } finally {
       setPending(undefined);
     }
+  };
+
+  const toggle = (row: PluginRecord, next: boolean) => {
+    // Disabling takes the plugin's pages and permission codes away from every
+    // tenant at once, so the confirm names that blast radius. Enabling
+    // applies directly.
+    if (!next) {
+      Modal.confirm({
+        title: t("crud.statusConfirmTitle"),
+        content: t("system.plugins.disablePluginHint", {
+          name: String(row.name ?? row.id),
+        }),
+        okText: t("common.confirm"),
+        cancelText: t("common.cancel"),
+        onOk: () => applyToggle(row, next),
+      });
+      return;
+    }
+    void applyToggle(row, next);
   };
 
   // Install materialises schema and stamps installed; the switch stays off

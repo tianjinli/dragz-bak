@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -8,9 +8,20 @@ const apiMocks = vi.hoisted(() => ({
   listConfigsApi: vi.fn(),
   listDictionaryTypesApi: vi.fn(),
   listDictionaryItemsApi: vi.fn(),
+  listResourceApi: vi.fn(),
   sendTestMailApi: vi.fn(),
+  setDefaultMailConfigApi: vi.fn(),
+  testMailConfigApi: vi.fn(),
   updateConfigApi: vi.fn(),
   updateDictionaryItemApi: vi.fn(),
+}));
+
+const routerMocks = vi.hoisted(() => ({
+  searchParams: new URLSearchParams(),
+  setSearchParams: vi.fn(),
+}));
+vi.mock('react-router-dom', () => ({
+  useSearchParams: () => [routerMocks.searchParams, routerMocks.setSearchParams],
 }));
 
 vi.mock('@/api/system', () => ({
@@ -20,15 +31,20 @@ vi.mock('@/api/system', () => ({
   deleteDictionaryItemApi: apiMocks.deleteDictionaryItemApi,
   deleteDictionaryTypeApi: apiMocks.deleteDictionaryTypeApi,
   deleteResourceApi: vi.fn(),
+  getResourceApi: vi.fn(),
   listConfigsApi: apiMocks.listConfigsApi,
   listDictionaryItemsApi: apiMocks.listDictionaryItemsApi,
   listDictionaryTypesApi: apiMocks.listDictionaryTypesApi,
-  listResourceApi: vi.fn(),
+  listResourceApi: apiMocks.listResourceApi,
   sendTestMailApi: apiMocks.sendTestMailApi,
+  setDefaultMailConfigApi: apiMocks.setDefaultMailConfigApi,
+  testMailConfigApi: apiMocks.testMailConfigApi,
   updateConfigApi: apiMocks.updateConfigApi,
   updateDictionaryItemApi: apiMocks.updateDictionaryItemApi,
   updateDictionaryTypeApi: vi.fn(),
   updateResourceApi: vi.fn(),
+  updateResourceEnabledApi: vi.fn(),
+  updateResourceStatusApi: vi.fn(),
 }));
 vi.mock('@/stores/access', () => ({ hasAccessByCodes: () => true }));
 
@@ -54,7 +70,6 @@ vi.mock('@/components/TablePanel', () => ({
 }));
 vi.mock('@/components/Page', () => ({ Page: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 
-import i18n from '@/i18n';
 import { ConfigPage } from './config';
 
 describe('ConfigPage form layout', () => {
@@ -70,6 +85,7 @@ describe('ConfigPage form layout', () => {
   ];
 
   beforeEach(() => {
+    routerMocks.searchParams = new URLSearchParams();
     apiMocks.listConfigsApi.mockImplementation(async (group?: string) =>
       group === 'security' ? configRows : [],
     );
@@ -125,118 +141,47 @@ describe('ConfigPage form layout', () => {
     await waitFor(() => expect(apiMocks.updateConfigApi).toHaveBeenCalledWith('security.captcha.type', '0'));
   });
 
-  it('blocks save and shows an error when a required mail field is cleared', async () => {
-    apiMocks.listConfigsApi.mockImplementation(async (group?: string) =>
-      group === 'mail'
-        ? [
-            { id: 2, group: 'mail', name: 'SMTP 服务器', key: 'mail.smtp.host', value: 'smtp.example.com', valueType: 'string' },
-          ]
-        : [],
-    );
+  it('renders the mail tab as entity configs instead of mail.* key-values', async () => {
+    apiMocks.listResourceApi.mockResolvedValue([
+      {
+        id: 1,
+        name: '主 SMTP',
+        smtpHost: 'smtp.example.com',
+        smtpPort: 465,
+        encryption: 'tls',
+        username: 'noreply@example.com',
+        password: 'smtp-secret',
+        testTo: 'admin@example.com',
+        isDefault: true,
+        enabled: true,
+      },
+    ]);
+    apiMocks.testMailConfigApi.mockResolvedValue({ success: true });
 
     render(<StrictMode><ConfigPage /></StrictMode>);
     fireEvent.click(await screen.findByText('邮件配置'));
 
-    const host = await screen.findByLabelText('SMTP 服务器');
-    fireEvent.change(host, { target: { value: '' } });
-    fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
+    expect(await screen.findByText('主 SMTP')).toBeInTheDocument();
+    expect(apiMocks.listConfigsApi).not.toHaveBeenCalledWith('mail');
+    expect(screen.queryByLabelText('SMTP 服务器')).not.toBeInTheDocument();
+    await waitFor(() => expect(routerMocks.setSearchParams).toHaveBeenCalled());
+    const nextParams = routerMocks.setSearchParams.mock.calls[0][0] as URLSearchParams;
+    expect(nextParams.get('tab')).toBe('mail');
 
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('请输入SMTP 服务器'));
-    expect(apiMocks.updateConfigApi).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '测试邮件' }));
+    await waitFor(() => expect(apiMocks.testMailConfigApi).toHaveBeenCalledWith(1, 'admin@example.com'));
   });
 
-  it('renders the mail tab without toggles/tips and derives the port from encryption', async () => {
-    apiMocks.updateConfigApi.mockResolvedValue(undefined);
-    apiMocks.sendTestMailApi.mockResolvedValue({ success: true });
-    apiMocks.listConfigsApi.mockImplementation(async (group?: string) =>
-      group === 'mail'
-        ? [
-            { id: 1, group: 'mail', name: '启用邮件服务', key: 'mail.smtp.enabled', value: 'false', valueType: 'boolean', remark: '旧开关' },
-            { id: 2, group: 'mail', name: 'SMTP 服务器', key: 'mail.smtp.host', value: 'smtp.example.com', valueType: 'string', remark: '帮助说明' },
-            { id: 3, group: 'mail', name: 'SMTP 端口', key: 'mail.smtp.port', value: '465', valueType: 'number' },
-            { id: 4, group: 'mail', name: '加密方式', key: 'mail.smtp.encryption', value: 'tls', valueType: 'string' },
-            { id: 5, group: 'mail', name: 'SMTP 账号', key: 'mail.smtp.username', value: 'noreply@example.com', valueType: 'string' },
-            { id: 6, group: 'mail', name: 'SMTP 密码', key: 'mail.smtp.password', value: '********', valueType: 'string', isSecret: true },
-            { id: 9, group: 'mail', name: '邀请链接域名', key: 'mail.invite.baseUrl', value: 'https://admin.example.com', valueType: 'string' },
-            { id: 10, group: 'mail', name: '测试邮箱', key: 'mail.smtp.testTo', value: 'admin@example.com', valueType: 'string' },
-          ]
-        : [],
-    );
+  it('restores the selected tab from the URL instead of falling back to 网站配置', async () => {
+    routerMocks.searchParams = new URLSearchParams('tab=mail');
+    apiMocks.listResourceApi.mockResolvedValue([
+      { id: 7, name: '持久化的 SMTP', smtpHost: 'smtp.example.com', smtpPort: 465, enabled: true },
+    ]);
 
-    const { container } = render(<StrictMode><ConfigPage /></StrictMode>);
-    fireEvent.click(await screen.findByText('邮件配置'));
+    render(<StrictMode><ConfigPage /></StrictMode>);
 
-    const host = await screen.findByLabelText('SMTP 服务器');
-    expect(host).toHaveValue('smtp.example.com');
-    expect(host).not.toHaveAttribute('placeholder');
-    expect(host.closest('.config-form-field')?.querySelector('.config-form-extra')).toHaveTextContent(
-      '例如 smtp.exmail.qq.com',
-    );
-    const password = screen.getByLabelText('SMTP 密码');
-    expect(password).toHaveValue('********');
-    expect(password.closest('.config-form-field')?.querySelector('.config-form-extra')).toHaveTextContent(
-      '非邮箱登录密码，留空表示不修改',
-    );
-    expect(password.closest('.ant-input-affix-wrapper')?.querySelector('.ant-input-password-icon')).toBeNull();
-    const username = screen.getByLabelText('SMTP 账号');
-    expect(username).not.toHaveAttribute('placeholder');
-    expect(username.closest('.config-form-field')?.querySelector('.config-form-extra')).toHaveTextContent(
-      '例如 noreply@example.com',
-    );
-    expect(screen.queryByLabelText('发件人邮箱')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('发件人名称')).not.toBeInTheDocument();
-    const testTo = screen.getByLabelText('测试邮箱');
-    expect(testTo).toHaveValue('admin@example.com');
-    expect(testTo).not.toHaveAttribute('placeholder');
-    expect(testTo.closest('.config-form-field')?.querySelector('.config-form-extra')).toHaveTextContent(
-      '例如 admin@example.com',
-    );
-    expect(testTo.closest('.config-form-field')?.querySelector('label')).not.toHaveTextContent('*');
-    const testButton = screen.getByRole('button', { name: '发送测试邮件' });
-    expect(testTo.closest('.ant-input-affix-wrapper')).toContainElement(testButton);
-    // 未保存的服务器地址也要用于本次测试连接。
-    fireEvent.change(host, { target: { value: 'smtp.new.example.com' } });
-    fireEvent.click(testButton);
-    await waitFor(() => expect(apiMocks.sendTestMailApi).toHaveBeenCalledWith({
-      to: 'admin@example.com',
-      host: 'smtp.new.example.com',
-      port: '465',
-      encryption: 'tls',
-      username: 'noreply@example.com',
-      password: '********',
-    }));
-
-    // 加密方式排在第一行并独占整行。
-    const fields = [...container.querySelectorAll('.config-form-field')];
-    expect(fields[0]).toHaveTextContent('加密方式');
-    expect(fields[0]).toHaveClass('config-form-field--wide');
-
-    // 旧开关和邀请链接域名不再渲染；邮件字段不显示帮助图标。
-    expect(screen.queryByText('启用邮件服务')).not.toBeInTheDocument();
-    expect(screen.queryByText('邀请链接域名')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '字段说明' })).not.toBeInTheDocument();
-    expect(screen.queryByText('不加密')).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByText('STARTTLS'));
-    expect(screen.getByLabelText('SMTP 端口')).toHaveValue('587');
-
-    // 掩码密码点击即清空，避免新密码追加在星号后面。
-    fireEvent.click(password);
-    expect(password).toHaveValue('');
-    expect(password.closest('.ant-input-affix-wrapper')?.querySelector('.ant-input-password-icon')).toBeNull();
-    // 输入真实密码后恢复查看图标。
-    fireEvent.change(password, { target: { value: 'new-secret' } });
-    expect(password.closest('.ant-input-affix-wrapper')?.querySelector('.ant-input-password-icon')).not.toBeNull();
-    fireEvent.change(password, { target: { value: '' } });
-    // 保存前恢复掩码密文，满足必填校验且不应当作新密码提交。
-    fireEvent.change(password, { target: { value: '********' } });
-
-    fireEvent.click(screen.getByRole('button', { name: /^保\s*存$/ }));
-
-    await waitFor(() => expect(apiMocks.updateConfigApi).toHaveBeenCalledWith('mail.smtp.encryption', 'starttls'));
-    expect(apiMocks.updateConfigApi).toHaveBeenCalledWith('mail.smtp.port', '587');
-    // 未改动的密文密码不应提交。
-    expect(apiMocks.updateConfigApi).not.toHaveBeenCalledWith('mail.smtp.password', expect.anything());
+    expect(await screen.findByText('持久化的 SMTP')).toBeInTheDocument();
+    expect(screen.queryByText('安全策略')).not.toBeInTheDocument();
   });
 
 });

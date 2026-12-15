@@ -101,6 +101,17 @@ export function FormDrawer({
     if (!open) setMaximized(false);
   }, [open]);
 
+  // ResourceCrudPage keeps the drawer mounted (destroyOnHidden={false}), so
+  // antd retains the body's scroll offset between opens. Without this reset a
+  // shorter edit form opens scrolled down and its upper fields look missing.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const body = document.querySelector<HTMLElement>(
+      ".form-drawer .ant-drawer-body",
+    );
+    if (body) body.scrollTop = 0;
+  }, [open]);
+
   // Opening baseline. Prefer initialValues (callers bump it when detail/option
   // defaults land). Fall back to a form-store snapshot. antd 6 marks
   // setFieldsValue as touched, so touch state is never used here.

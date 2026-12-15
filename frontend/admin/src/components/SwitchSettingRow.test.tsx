@@ -52,4 +52,25 @@ describe('SwitchSettingRow', () => {
     fireEvent.click(screen.getByRole('switch'));
     expect(onChange).toHaveBeenCalledWith(true, expect.anything());
   });
+
+  it('renders the help tooltip only on hover of the title icon', async () => {
+    render(
+      <SwitchSettingRow
+        checked={false}
+        descriptionOff="Off"
+        descriptionOn="On"
+        title="Path-style access"
+        tooltip="Recommended for MinIO"
+      />,
+    );
+
+    const tip = screen.getByLabelText('Recommended for MinIO');
+    expect(tip.querySelector('svg')).not.toBeNull();
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+
+    fireEvent.mouseEnter(tip);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'Recommended for MinIO',
+    );
+  });
 });

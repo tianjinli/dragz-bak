@@ -1,5 +1,6 @@
-import { Switch } from "antd";
+import { Switch, Tooltip } from "antd";
 import type { SwitchProps } from "antd";
+import { CircleHelp } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 export type SwitchSettingRowProps = Omit<
@@ -10,6 +11,8 @@ export type SwitchSettingRowProps = Omit<
   descriptionOff: string;
   descriptionOn: string;
   title: string;
+  /** Help content shown on hover of the icon beside the title. */
+  tooltip?: string;
   /**
    * antd 6's SwitchProps no longer declares the aria-* pass-through props, but
    * the attribute still reaches the DOM. Declaring it here keeps
@@ -27,6 +30,7 @@ export function SwitchSettingRow({
   loading,
   onChange,
   title,
+  tooltip,
   ...rest
 }: SwitchSettingRowProps) {
   const { t } = useTranslation();
@@ -38,7 +42,16 @@ export function SwitchSettingRow({
     <div className="switch-setting-row">
       <div className="switch-setting-main">
         <div className="switch-setting-heading">
-          <span className="switch-setting-title">{title}</span>
+          <span className="switch-setting-title">
+            {title}
+            {tooltip && (
+              <Tooltip title={tooltip}>
+                <span aria-label={tooltip} className="switch-setting-tip">
+                  <CircleHelp aria-hidden size={12} strokeWidth={1.75} />
+                </span>
+              </Tooltip>
+            )}
+          </span>
           <span
             className={`switch-setting-badge${on ? " is-on" : " is-off"}`}
             aria-hidden

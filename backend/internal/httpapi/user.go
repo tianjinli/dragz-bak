@@ -189,6 +189,36 @@ func getUserHandler(ctx *app.Context) http.HandlerFunc {
 	}
 }
 
+// listUserTenantsHandler lists every tenant membership row of one account for
+// the platform user console. It is Platform-gated like the other user routes:
+// membership rows span tenants, so a tenant administrator must not reach it.
+func listUserTenantsHandler(ctx *app.Context) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		userID, valid := pathID(r)
+		if !valid {
+			fail(w, r, http.StatusBadRequest, 40001, "errors.user_id_invalid")
+			return
+		}
+		if !requestCanAccessUser(ctx, w, r, userID) {
+			return
+		}
+		if _, err := ctx.Auth.FindUserByID(r.Context(), userID); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				fail(w, r, http.StatusNotFound, 40401, "errors.user_not_found")
+				return
+			}
+			fail(w, r, http.StatusInternalServerError, 50000, "errors.user_detail_failed")
+			return
+		}
+		items, err := logic.NewUserLogic(logicContext(ctx)).ListUserTenants(r.Context(), userID)
+		if err != nil {
+			fail(w, r, http.StatusInternalServerError, 50000, "errors.user_tenants_failed")
+			return
+		}
+		ok(w, r, map[string]any{"items": items})
+	}
+}
+
 func createUserHandler(ctx *app.Context) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req saveUserRequest

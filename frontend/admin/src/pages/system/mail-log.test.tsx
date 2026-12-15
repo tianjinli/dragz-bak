@@ -99,6 +99,8 @@ describe('MailLogPage', () => {
         {
           id: 21,
           tenantId: 3,
+          mailConfigId: 3,
+          mailConfigName: '本地邮件',
           source: 'invite',
           recipient: 'new@example.com',
           subject: '邀请你加入 Dragz',
@@ -106,10 +108,13 @@ describe('MailLogPage', () => {
           status: 'sent',
           error: '',
           createdAt: '2026-12-05T01:20:00Z',
+          sentAt: '2026-12-05T01:19:57Z',
         },
         {
           id: 20,
           tenantId: 0,
+          mailConfigId: 0,
+          mailConfigName: '',
           source: 'test',
           recipient: 'ops@example.com',
           subject: '邮件配置测试',
@@ -117,6 +122,7 @@ describe('MailLogPage', () => {
           status: 'failed',
           error: 'dial tcp 465: connection refused',
           createdAt: '2026-12-05T01:10:00Z',
+          sentAt: '2026-12-05T01:09:58Z',
         },
       ],
       total: 2,
@@ -127,11 +133,11 @@ describe('MailLogPage', () => {
     render(<MailLogPage />);
 
     expect(await screen.findByText('new@example.com')).toBeInTheDocument();
-    for (const title of ['收件人', '主题', '内容', '来源', '状态', '创建时间']) {
+    for (const title of ['收件人', '主题', '来源', '邮件配置', '状态', '发送时间', '创建时间', '操作']) {
       expect(screen.getByRole('columnheader', { name: title })).toBeInTheDocument();
     }
-    expect(screen.queryByRole('columnheader', { name: '错误信息' })).not.toBeInTheDocument();
-    expect(screen.getByText('您已被邀请加入 Dragz，请点击下方链接接受邀请。')).toBeInTheDocument();
+    // 内容不再出现在列表里，改为操作栏查看图标打开的详情抽屉。
+    expect(screen.queryByText('您已被邀请加入 Dragz，请点击下方链接接受邀请。')).not.toBeInTheDocument();
     expect(screen.getByText('邀请邮件')).toBeInTheDocument();
     expect(screen.getByText('测试邮件')).toBeInTheDocument();
     expect(screen.getByText('已发送')).toBeInTheDocument();
@@ -143,6 +149,45 @@ describe('MailLogPage', () => {
     expect(hint).toBeInTheDocument();
     fireEvent.mouseEnter(hint!);
     expect(await screen.findByRole('tooltip')).toHaveTextContent('dial tcp 465: connection refused');
+
+    // 操作栏查看图标打开详情抽屉，完整内容在抽屉里展示（首行是邀请邮件）。
+    const viewButtons = screen.getAllByRole('button', { name: '查看详情' });
+    fireEvent.click(viewButtons[0]);
+    expect(await screen.findByText('邮件详情')).toBeInTheDocument();
+    expect(await screen.findByText('您已被邀请加入 Dragz，请点击下方链接接受邀请。')).toBeInTheDocument();
+  });
+
+  it('renders legacy rows without send time as em dashes', async () => {
+    apiMocks.listMailLogsApi.mockResolvedValue({
+      items: [
+        {
+          id: 5,
+          tenantId: 0,
+          mailConfigId: 0,
+          mailConfigName: '',
+          source: 'test',
+          recipient: 'ops@example.com',
+          subject: '邮件配置测试',
+          content: '',
+          status: 'failed',
+          error: 'auth failed',
+          createdAt: '2026-12-05T01:10:00Z',
+          sentAt: null,
+        },
+      ],
+      total: 1,
+      page: 1,
+      pageSize: 20,
+    });
+
+    render(<MailLogPage />);
+
+    expect(await screen.findByText('ops@example.com')).toBeInTheDocument();
+    // 内容列已删除，历史占位符不再出现在列表里（详情抽屉才展示内容）。
+    expect(screen.queryByText('历史数据未记录内容')).not.toBeInTheDocument();
+    // 空单元格按「列表不留空洞」惯例统一渲染成「—」：邮件配置列（098 之前
+    // 没有 mail_config_id）与发送时间列（099 之前没有 sent_at）。
+    expect(screen.getAllByText('—')).toHaveLength(2);
   });
 
   it('renders source labels from the mail_source dictionary, not the i18n keys', async () => {

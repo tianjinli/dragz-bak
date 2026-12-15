@@ -242,10 +242,20 @@ describe("platform tenants page", () => {
     const row = screen.getByText("Acme").closest("tr")!;
     const toggle = within(row).getByRole("switch");
     expect(toggle).not.toBeDisabled();
+
+    // 停用需二次确认：弹窗说明整租户将被锁定，确认后才调用接口。
     fireEvent.click(toggle);
+    const confirmDialog = await screen.findByRole("dialog");
+    expect(screen.getByText(/无法访问系统/)).toBeInTheDocument();
+
+    // antd 会在两个汉字的按钮文案里插一个空格（"确 定"），所以用正则匹配。
+    fireEvent.click(await within(confirmDialog).findByRole("button", { name: /确\s*定/ }));
     await waitFor(() =>
       expect(apiMocks.updateTenantEnabled).toHaveBeenCalledWith(2, false),
     );
+    // 等 Modal.confirm 自行卸载完成再结束用例：cleanup 与 antd 的异步卸载
+    // 竞争同一棵 DOM 树会抛 NotFoundError，并阻断后续用例。
+    await waitFor(() => expect(document.querySelector(".ant-modal-root")).toBeNull());
   });
 
   it("cancels a pending purge automatically when enabling a tenant", async () => {

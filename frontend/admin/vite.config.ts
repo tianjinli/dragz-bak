@@ -11,11 +11,16 @@ const isVitest =
   process.env.npm_lifecycle_event === 'test' ||
   process.argv.some((arg) => arg.includes('vitest'));
 
+// An HTTP probe, not a bare TCP connect: WSL's relay can keep accepting
+// connections on localhost:5280 while forwarding nothing, so a TCP probe
+// reports a dead backend as reachable and the proxy then hangs on every call.
 function isPortOpen(host: string, port: number): boolean {
-  const script = `const s=require('net').connect({host:${JSON.stringify(host)},port:${port}});`
-    + `s.setTimeout(250);s.once('connect',()=>process.exit(0));`
-    + `s.once('timeout',()=>process.exit(1));s.once('error',()=>process.exit(1));`;
-  const result = spawnSync(process.execPath, ['-e', script], { timeout: 2000 });
+  const script = `const http=require('http');`
+    + `const r=http.get({host:${JSON.stringify(host)},port:${port},path:'/api/health',timeout:400},`
+    + `res=>{res.resume();process.exit(res.statusCode===200?0:1)});`
+    + `r.on('timeout',()=>{r.destroy();process.exit(1)});`
+    + `r.on('error',()=>process.exit(1));`;
+  const result = spawnSync(process.execPath, ['-e', script], { timeout: 1500 });
   return result.status === 0;
 }
 
@@ -40,7 +45,7 @@ function resolveApiTarget(): string {
       const ip = execSync('wsl hostname -I', { encoding: 'utf8', timeout: 5000 })
         .trim()
         .split(/\s+/)[0];
-      if (ip) return `http://${ip}:5280`;
+      if (ip && isPortOpen(ip, 5280)) return `http://${ip}:5280`;
     } catch {
       /* wsl unavailable → fall back to loopback */
     }

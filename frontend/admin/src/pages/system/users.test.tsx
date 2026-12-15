@@ -14,6 +14,7 @@ const apiMocks = vi.hoisted(() => ({
   listPositionsApi: vi.fn(),
   listResourceApi: vi.fn(),
   listRolesApi: vi.fn(),
+  listUserTenantsApi: vi.fn(),
   resetUserPasswordApi: vi.fn(),
   saveRoleGrantsApi: vi.fn(),
   updateResourceApi: vi.fn(),
@@ -30,6 +31,7 @@ const {
   listPositionsApi,
   listResourceApi,
   listRolesApi,
+  listUserTenantsApi,
   resetUserPasswordApi,
   saveRoleGrantsApi,
   updateResourceApi,
@@ -83,6 +85,7 @@ vi.mock('@/api/system', () => ({
   listPositionsApi: apiMocks.listPositionsApi,
   listResourceApi: apiMocks.listResourceApi,
   listRolesApi: apiMocks.listRolesApi,
+  listUserTenantsApi: apiMocks.listUserTenantsApi,
   resetUserPasswordApi: apiMocks.resetUserPasswordApi,
   saveRoleGrantsApi: apiMocks.saveRoleGrantsApi,
   storageFileContentUrl: (id: number) => `/api/system/files/${id}/content`,
@@ -225,6 +228,7 @@ describe('UserPage query form', () => {
     listPositionsApi.mockReset();
     listRolesApi.mockReset();
     listResourceApi.mockReset();
+    listUserTenantsApi.mockReset();
     createResourceApi.mockReset();
     getResourceApi.mockReset();
     updateResourceApi.mockReset();
@@ -489,6 +493,48 @@ describe('UserPage query form', () => {
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
 
     await waitFor(() => expect(updateResourceApi).toHaveBeenCalledWith('/system/users', 9, expect.objectContaining({ mustChangePassword: true })));
+  });
+
+  it('opens the tenant list when clicking the tenant count', async () => {
+    mockUsersList({
+      items: [
+        { id: 9, username: 'alice', nickname: 'Alice', enabled: true, membershipCount: 2, tenantMember: true },
+      ],
+      total: 1,
+    });
+    listUserTenantsApi.mockResolvedValue({
+      items: [
+        {
+          tenantId: 1,
+          tenantCode: 'default',
+          tenantName: '默认租户',
+          tenantEnabled: true,
+          tenantDeleted: false,
+          memberEnabled: true,
+          isTenantAdmin: true,
+          joinedAt: '2026-12-01T10:00:00+08:00',
+        },
+        {
+          tenantId: 2,
+          tenantCode: 'beta',
+          tenantName: '测试租户',
+          tenantEnabled: false,
+          tenantDeleted: false,
+          memberEnabled: false,
+          isTenantAdmin: false,
+          joinedAt: '2026-12-02T10:00:00+08:00',
+        },
+      ],
+    });
+
+    render(<UserPage />);
+    fireEvent.click(await screen.findByRole('button', { name: '2' }));
+
+    await waitFor(() => expect(listUserTenantsApi).toHaveBeenCalledWith(9));
+    expect(await screen.findByText('默认租户')).toBeInTheDocument();
+    expect(screen.getByText('测试租户')).toBeInTheDocument();
+    expect(screen.getByText('「alice」归属租户')).toBeInTheDocument();
+    expect(screen.getByText('租户管理员')).toBeInTheDocument();
   });
 
   it('disables deleting a user that still belongs to a tenant', async () => {

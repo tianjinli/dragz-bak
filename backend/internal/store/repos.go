@@ -67,13 +67,21 @@ type SettingsStore interface {
 	UpdateConfig(ctx context.Context, key, value string, operatorID uint64) error
 	ListAuthProviders(ctx context.Context) ([]AuthProvider, error)
 	CreateAuthProvider(ctx context.Context, input SaveAuthProviderInput, operatorID uint64) (uint64, error)
-	UpdateAuthProvider(ctx context.Context, providerID uint64, input SaveAuthProviderInput, keepSecret bool, operatorID uint64) error
+	UpdateAuthProvider(ctx context.Context, providerID uint64, input SaveAuthProviderInput, operatorID uint64) error
 	DeleteAuthProvider(ctx context.Context, providerID uint64) error
 	ListStorageConfigs(ctx context.Context) ([]StorageConfig, error)
 	DefaultStorageConfig(ctx context.Context) (StorageConfig, error)
 	CreateStorageConfig(ctx context.Context, input SaveStorageConfigInput, operatorID uint64) (uint64, error)
-	UpdateStorageConfig(ctx context.Context, storageID uint64, input SaveStorageConfigInput, keepAccessKey, keepSecretKey bool, operatorID uint64) error
+	UpdateStorageConfig(ctx context.Context, storageID uint64, input SaveStorageConfigInput, operatorID uint64) error
 	DeleteStorageConfig(ctx context.Context, storageID uint64) error
+	ListMailConfigs(ctx context.Context) ([]MailConfig, error)
+	MailConfigByID(ctx context.Context, id uint64) (MailConfig, error)
+	DefaultMailConfig(ctx context.Context) (MailConfig, error)
+	CreateMailConfig(ctx context.Context, input SaveMailConfigInput, operatorID uint64) (uint64, error)
+	UpdateMailConfig(ctx context.Context, id uint64, input SaveMailConfigInput, operatorID uint64) error
+	UpdateMailConfigStatus(ctx context.Context, id uint64, enabled bool, operatorID uint64) error
+	SetDefaultMailConfig(ctx context.Context, id uint64, operatorID uint64) error
+	DeleteMailConfig(ctx context.Context, id uint64) error
 }
 
 // PluginStore covers the plugin catalog, its runtime state and the

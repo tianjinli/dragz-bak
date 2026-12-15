@@ -288,6 +288,57 @@ func (r *AuthRepository) UserDetail(ctx context.Context, userID uint64) (UserDet
 	return detail, err
 }
 
+// UserTenant is one tenant membership row of a global account. Disabled
+// memberships are included so the list matches UserListItem.MembershipCount.
+type UserTenant struct {
+	TenantID      uint64    `json:"tenantId"`
+	TenantCode    string    `json:"tenantCode"`
+	TenantName    string    `json:"tenantName"`
+	TenantEnabled bool      `json:"tenantEnabled"`
+	TenantDeleted bool      `json:"tenantDeleted"`
+	MemberEnabled bool      `json:"memberEnabled"`
+	IsTenantAdmin bool      `json:"isTenantAdmin"`
+	JoinedAt      time.Time `json:"joinedAt"`
+}
+
+// ListUserTenants returns every tenant the account is bound to, disabled
+// memberships and disabled tenants included. It runs on the platform identity
+// with RLS bypass, mirroring listUsersAllTenants, so the platform console can
+// show affiliations across tenants.
+func (r *AuthRepository) ListUserTenants(ctx context.Context, userID uint64) ([]UserTenant, error) {
+	db := r.platformHandle()
+	if db == nil {
+		return nil, ErrNotFound
+	}
+	bctx := ctxkey.WithRLSBypass(ctxkey.WithoutTx(ctx), true)
+	tx, err := db.BeginTx(bctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	rows, err := r.qtx(tx).ListUserTenants(bctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]UserTenant, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, UserTenant{
+			TenantID:      uint64(row.TenantID),
+			TenantCode:    row.TenantCode,
+			TenantName:    row.TenantName,
+			TenantEnabled: row.TenantLive && row.TenantEnabled,
+			TenantDeleted: !row.TenantLive,
+			MemberEnabled: row.MemberEnabled,
+			IsTenantAdmin: row.IsTenantAdmin,
+			JoinedAt:      row.CreatedAt,
+		})
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 // activeAdminTenantNames lists the tenants where the account is an active
 // administrator. It runs on the platform identity with RLS bypass, mirroring
 // listUsersAllTenants: a plain tenant session would only see the caller's

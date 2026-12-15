@@ -372,7 +372,12 @@ func listUntranslatedEntitiesHandler(ctx *app.Context) http.HandlerFunc {
 			fail(w, r, http.StatusBadRequest, 40000, langErr)
 			return
 		}
-		items, err := ctx.Auth.UntranslatedEntities(r.Context(), lang, query.Get("keyword"))
+		namespace, okNamespace := store.NormalizeTranslationNamespace(query.Get("namespace"))
+		if !okNamespace {
+			fail(w, r, http.StatusBadRequest, 40000, "errors.translation_namespace_unsupported")
+			return
+		}
+		items, err := ctx.Auth.UntranslatedEntities(r.Context(), lang, query.Get("keyword"), namespace)
 		if err != nil {
 			fail(w, r, http.StatusInternalServerError, 50000, "errors.translation_list_failed")
 			return
@@ -710,8 +715,26 @@ func exportTranslationsHandler(ctx *app.Context) http.HandlerFunc {
 // Chinese still lives in the owning table — while a value writes or clears a
 // translation. Rows are validated one by one; a bad entity or language is
 // skipped, never fatal, so one bad line cannot reject a hundred good ones.
+// translationCodeInNamespace reports whether a workbook row belongs to the
+// tab the import was started from. An empty namespace means "All" and accepts
+// every row.
+func translationCodeInNamespace(code, namespace string) bool {
+	if namespace == "" {
+		return true
+	}
+	return strings.HasPrefix(code, namespace+".")
+}
+
 func importTranslationsHandler(ctx *app.Context) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		// A scoped tab only imports its own namespace. Rows belonging to other
+		// groups are skipped so importing a scoped export cannot silently write
+		// outside what the operator is looking at.
+		namespace, okNamespace := store.NormalizeTranslationNamespace(r.URL.Query().Get("namespace"))
+		if !okNamespace {
+			fail(w, r, http.StatusBadRequest, 40000, "errors.translation_namespace_unsupported")
+			return
+		}
 		if err := r.ParseMultipartForm(1 << 20); err != nil {
 			fail(w, r, http.StatusBadRequest, 40000, "errors.translation_invalid_request")
 			return
@@ -764,6 +787,11 @@ func importTranslationsHandler(ctx *app.Context) http.HandlerFunc {
 				code := ""
 				if len(row) > 0 {
 					code = strings.TrimSpace(row[0])
+				}
+				if !translationCodeInNamespace(code, namespace) {
+					// Outside the selected tab: skip before touching the catalogue.
+					skipped++
+					continue
 				}
 				if code == "" || !ctx.Auth.PresetEntityExists(r.Context(), code) {
 					skipped++

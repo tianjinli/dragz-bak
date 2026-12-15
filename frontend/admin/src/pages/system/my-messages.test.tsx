@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { allFieldPlaceholder } from '@/utils/placeholders';
 
 const mocks = vi.hoisted(() => ({
   getMyNoticeApi: vi.fn(),
@@ -66,6 +67,11 @@ vi.mock('@/components/DataTablePage', () => ({
     ];
     void mocks.listMyNoticesApi({ page: 1, pageSize: 50, keyword: '' });
     void mocks.listMyNotificationsApi({ page: 1, pageSize: 50, keyword: '' });
+    // Mirror DataTablePage: select placeholders come from allFieldPlaceholder,
+    // not from the raw filter.placeholder field.
+    const placeholderFor = (filter: { label?: string; placeholder?: string; type?: string }) =>
+      filter.placeholder ||
+      (filter.type === 'select' ? allFieldPlaceholder(filter.label ?? '') : filter.label);
     return (
       <div>
         <div data-testid="my-messages-columns">
@@ -75,8 +81,8 @@ vi.mock('@/components/DataTablePage', () => ({
         </div>
         <div data-testid="my-messages-search-filters">
           {searchFilters.map((filter) => (
-            <span key={`${filter.label}-${filter.placeholder}`}>
-              {filter.placeholder}
+            <span key={`${filter.label}-${filter.placeholder ?? ''}`}>
+              {placeholderFor(filter)}
             </span>
           ))}
         </div>

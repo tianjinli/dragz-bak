@@ -1,6 +1,19 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, Card, Input, Select, Space, Tag, Tooltip } from 'antd';
-import { CircleHelp, RotateCcw, Search } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  Button,
+  Card,
+  Collapse,
+  Descriptions,
+  Drawer,
+  Input,
+  Select,
+  Space,
+  Tag,
+  theme,
+  Tooltip,
+  Typography,
+} from 'antd';
+import { CircleHelp, Eye, RotateCcw, Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { listMailLogsApi, type MailLog } from '@/api/system';
 import { ListPagePanel } from '@/components/ListPagePanel';
@@ -33,7 +46,8 @@ const STATUS_COLORS: Record<string, string> = {
  * 邮件日志 lives beside 邀请记录 under 运维审计: it answers "did the system
  * actually deliver that message, and if not why". Tenant requests are scoped
  * by RLS to their own invitation mail; the platform identity sees test sends
- * and every tenant.
+ * and every tenant. The list shows summary fields only — 内容 and the error
+ * message live in the detail drawer behind the row action.
  */
 export function MailLogPage() {
   const { t } = useTranslation();
@@ -42,6 +56,7 @@ export function MailLogPage() {
   const [loading, setLoading] = useState(false);
   const [draft, setDraft] = useState<MailLogFilters>(EMPTY_FILTERS);
   const [query, setQuery] = useState<MailLogQuery>({ ...EMPTY_FILTERS, page: 1, pageSize: 20 });
+  const [detail, setDetail] = useState<MailLog | null>(null);
   const { items: sourceDict } = useDictionaryValues('mail_source');
   const sourceLabels = useMemo(() => dictionaryLabelMap(sourceDict), [sourceDict]);
 
@@ -87,6 +102,17 @@ export function MailLogPage() {
     { label: t('system.mailLog.statuses.failed'), value: 'failed' },
     { label: t('system.mailLog.statuses.skipped'), value: 'skipped' },
   ];
+
+  const sourceLabel = (row: MailLog) => {
+    if (!row.source) return '—';
+    return sourceLabels[row.source] ?? t(`system.mailLog.sources.${row.source}`, { defaultValue: row.source });
+  };
+
+  const statusTag = (row: MailLog) => (
+    <Tag color={STATUS_COLORS[row.status]}>
+      {t(`system.mailLog.statuses.${row.status}`, { defaultValue: row.status })}
+    </Tag>
+  );
 
   return (
     <Page>
@@ -152,20 +178,20 @@ export function MailLogPage() {
                 render: (value: string) => value || null,
               },
               {
-                title: t('system.mailLog.content'),
-                dataIndex: 'content',
-                ellipsis: true,
-                render: (value: string) => value || '—',
-              },
-              {
                 title: t('system.mailLog.source'),
                 dataIndex: 'source',
                 width: 120,
-                render: (value: string) => {
-                  if (!value) return '—';
-                  const label = sourceLabels[value] ?? t(`system.mailLog.sources.${value}`, { defaultValue: value });
-                  return <Tag>{label}</Tag>;
-                },
+                render: (_value: string, row: MailLog) => <Tag>{sourceLabel(row)}</Tag>,
+              },
+              {
+                title: t('system.mailLog.config'),
+                dataIndex: 'mailConfigName',
+                width: 140,
+                // 0/空 = 历史数据或未走持久化账号（098 之前的日志、未配置的
+                // 跳过、表单临时发信）；留白交给 normalizeListColumns 的
+                // 「列表不留空洞」兜底。不开 ellipsis：空值会被 TablePanel
+                // 渲染成「—」占位。
+                render: (value: string) => value || null,
               },
               {
                 title: t('common.status'),
@@ -173,9 +199,7 @@ export function MailLogPage() {
                 width: 110,
                 render: (value: string, row: MailLog) => (
                   <Space size={4}>
-                    <Tag color={STATUS_COLORS[value]}>
-                      {t(`system.mailLog.statuses.${value}`, { defaultValue: value })}
-                    </Tag>
+                    {statusTag(row)}
                     {value === 'failed' && row.error ? (
                       <Tooltip title={row.error}>
                         <span
@@ -191,10 +215,31 @@ export function MailLogPage() {
                 ),
               },
               {
+                title: t('system.mailLog.sentAt'),
+                dataIndex: 'sentAt',
+                width: 180,
+                // 099 之前的历史行没有发送时间。
+                render: (value: string | null) => (value ? formatDateTime(value) : null),
+              },
+              {
                 title: t('common.createdAt'),
                 dataIndex: 'createdAt',
                 width: 180,
                 render: (value: string) => (value ? formatDateTime(value) : '—'),
+              },
+              {
+                title: t('common.actions'),
+                key: 'actions',
+                render: (_value: unknown, row: MailLog) => (
+                  <Tooltip title={t('system.mailLog.view')}>
+                    <Button
+                      aria-label={t('system.mailLog.view')}
+                      icon={<Eye size={16} />}
+                      type="text"
+                      onClick={() => setDetail(row)}
+                    />
+                  </Tooltip>
+                ),
               },
             ])}
             dataSource={items}
@@ -214,6 +259,101 @@ export function MailLogPage() {
           />
         </ListPagePanel>
       </Card>
+      <MailLogDetailDrawer
+        row={detail}
+        sourceLabel={detail ? sourceLabel(detail) : '—'}
+        statusTag={detail ? statusTag(detail) : null}
+        onClose={() => setDetail(null)}
+      />
     </Page>
+  );
+}
+
+/**
+ * Detail drawer behind the row view action. The list stays lean: the full
+ * content preview and the error message only appear here.
+ */
+function MailLogDetailDrawer({
+  row,
+  sourceLabel,
+  statusTag,
+  onClose,
+}: {
+  row: MailLog | null;
+  sourceLabel: string;
+  statusTag: ReactNode;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const { token } = theme.useToken();
+  return (
+    <Drawer
+      open={row !== null}
+      onClose={onClose}
+      width={560}
+      title={t('system.mailLog.detail')}
+    >
+      {row ? (
+        <Space orientation="vertical" size={16} style={{ width: '100%' }}>
+          <Descriptions column={1} bordered size="small">
+            <Descriptions.Item label={t('system.mailLog.recipient')}>
+              {row.recipient || '—'}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('system.mailLog.subject')}>
+              {row.subject || '—'}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('system.mailLog.source')}>
+              {sourceLabel === '—' ? '—' : <Tag>{sourceLabel}</Tag>}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('system.mailLog.config')}>
+              {row.mailConfigName || '—'}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('common.status')}>
+              <Space size={4}>
+                {statusTag}
+                {row.status === 'failed' && row.error ? (
+                  <Typography.Text type="danger">{row.error}</Typography.Text>
+                ) : null}
+              </Space>
+            </Descriptions.Item>
+            <Descriptions.Item label={t('system.mailLog.sentAt')}>
+              {row.sentAt ? formatDateTime(row.sentAt) : '—'}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('common.createdAt')}>
+              {row.createdAt ? formatDateTime(row.createdAt) : '—'}
+            </Descriptions.Item>
+          </Descriptions>
+          {/* 内容参考操作日志详情「技术信息」的展示：折叠面板 + 纯文本正文，
+              默认展开；长正文限高滚动，不提供复制按钮，也不画代码块边框/底色。 */}
+          <Collapse
+            destroyOnHidden
+            defaultActiveKey={['content']}
+            items={[
+              {
+                key: 'content',
+                label: t('system.mailLog.content'),
+                children: (
+                  <pre
+                    style={{
+                      margin: 0,
+                      color: token.colorText,
+                      fontSize: token.fontSizeSM,
+                      lineHeight: token.lineHeightSM,
+                      maxHeight: 240,
+                      overflow: 'auto',
+                      whiteSpace: 'pre-wrap',
+                      wordBreak: 'break-word',
+                    }}
+                  >
+                    {/* 内容列在 075 迁移才加入，更早的日志没有正文预览。 */}
+                    {row.content || t('system.mailLog.contentNotRecorded')}
+                  </pre>
+                ),
+              },
+            ]}
+          />
+        </Space>
+      ) : null}
+    </Drawer>
   );
 }

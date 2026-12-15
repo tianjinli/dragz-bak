@@ -3,10 +3,8 @@ import {
   selectableTreeRows,
   type SelectOption,
 } from "@/components/ResourceCrudPage";
-import {
-  listDepartmentsApi,
-  listUsersApi,
-} from "@/api/system";
+import { listDepartmentsApi } from "@/api/system";
+import { listMembers } from "@/api/lifecycle";
 import i18n from "@/i18n";
 import type { ResourceRecord } from "@/api/system";
 import {
@@ -119,37 +117,41 @@ export const DepartmentPage = resource(() => ({
           editing,
           values.parentId,
         );
-        const results = await Promise.all(
-          departmentIds.map((departmentId) =>
-            listUsersApi({
-              departmentId,
-              keyword,
-              page: 1,
-              pageSize: 500,
-              enabled: true,
-            }),
-          ),
-        );
-        const users = new Map<number, ResourceRecord>();
-        results
-          .flatMap((result) => result.items)
-          .forEach((item) => users.set(Number(item.id), item));
-        const options: SelectOption[] = Array.from(users.values()).map((item) => {
-          const username = String(item.username || "");
-          const nickname = String(item.nickname || username || item.id);
-          const outsideCurrentDepartment =
-            Number(item.departmentId || 0) !== currentDepartmentId;
-          return {
-            className: outsideCurrentDepartment
-              ? "department-leader-option-outside-current"
-              : undefined,
-            label: nickname,
-            value: item.id,
-          };
-        });
-        // Current leader missing from the enabled search (disabled or moved):
+        // /api/system/users is the platform console's global account list and
+        // is Platform-gated. Tenant people live in /api/tenant/members, which
+        // is tenant-scoped and obeys the caller's data scope. Reading the
+        // leader candidates from there keeps the department form usable for a
+        // tenant operator; filtering keyword/department/enabled is local.
+        const members = await listMembers();
+        const needle = String(keyword || "").trim().toLowerCase();
+        const options: SelectOption[] = members
+          .filter((member) => member.enabled)
+          .filter((member) =>
+            departmentIds.includes(Number(member.departmentId || 0)),
+          )
+          .filter((member) =>
+            !needle ||
+            `${member.nickname || ""} ${member.username || ""} ${member.email || ""}`
+              .toLowerCase()
+              .includes(needle),
+          )
+          .map((member) => {
+            const label = String(
+              member.nickname || member.username || member.userId,
+            );
+            const outsideCurrentDepartment =
+              Number(member.departmentId || 0) !== currentDepartmentId;
+            return {
+              className: outsideCurrentDepartment
+                ? "department-leader-option-outside-current"
+                : undefined,
+              label,
+              value: member.userId,
+            };
+          });
+        // Current leader missing from the enabled members (disabled or moved):
         // keep the reference visible and greyed so save does not drop it.
-        if (currentLeaderId && !users.has(currentLeaderId))
+        if (currentLeaderId && !options.some((o) => o.value === currentLeaderId))
           options.unshift({
             className: undefined,
             disabled: true,

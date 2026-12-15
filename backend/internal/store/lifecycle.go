@@ -67,17 +67,20 @@ type Invite struct {
 	// still bind a specific account; AcceptInvite keeps that check.
 	InvitedUserID uint64 `json:"invitedUserId,omitempty"`
 	// HasTargetUser is derived for preview of legacy user-targeted invites.
-	HasTargetUser bool       `json:"hasTargetUser,omitempty"`
-	RoleIDs       []int64    `json:"roleIds"`
-	DepartmentID  *uint64    `json:"departmentId,omitempty"`
-	PositionIDs   []int64    `json:"positionIds"`
-	IsTenantAdmin bool       `json:"isTenantAdmin"`
-	Status        string     `json:"status"`
-	InvitedBy     uint64     `json:"invitedBy"`
-	ExpiresAt     time.Time  `json:"expiresAt"`
-	AcceptedBy    *uint64    `json:"acceptedBy,omitempty"`
-	AcceptedAt    *time.Time `json:"acceptedAt,omitempty"`
-	CreatedAt     time.Time  `json:"createdAt"`
+	HasTargetUser bool    `json:"hasTargetUser,omitempty"`
+	RoleIDs       []int64 `json:"roleIds"`
+	DepartmentID  *uint64 `json:"departmentId,omitempty"`
+	PositionIDs   []int64 `json:"positionIds"`
+	IsTenantAdmin bool    `json:"isTenantAdmin"`
+	Status        string  `json:"status"`
+	InvitedBy     uint64  `json:"invitedBy"`
+	// InviterName is the inviter's display name (nickname, else username),
+	// resolved for the audit list; empty when the inviter row is gone.
+	InviterName string     `json:"inviterName,omitempty"`
+	ExpiresAt   time.Time  `json:"expiresAt"`
+	AcceptedBy  *uint64    `json:"acceptedBy,omitempty"`
+	AcceptedAt  *time.Time `json:"acceptedAt,omitempty"`
+	CreatedAt   time.Time  `json:"createdAt"`
 	// Server-side email delivery of the invite link. Empty means the invite
 	// predates delivery tracking or mail was disabled when it was created.
 	DeliveryStatus string     `json:"deliveryStatus,omitempty"`
@@ -601,8 +604,11 @@ type InviteListFilter struct {
 	PageSize int
 	// Status is one of pending/accepted/revoked/expired; empty means all.
 	Status string
-	// Keyword matches the invited email.
+	// Keyword matches the invited email or the inviter's display name.
 	Keyword string
+	// AllTenants is the super-admin platform view: every tenant's invites are
+	// listed together (tenantID 0 is the SQL wildcard) via the bypass identity.
+	AllTenants bool
 }
 
 // ListInvites returns one page of a tenant's invitations, newest first, with
@@ -623,7 +629,15 @@ func (r *TenantRepository) ListInvites(ctx context.Context, tenantID uint64, fil
 		items []Invite
 		total int64
 	)
-	err := r.sessionTx(ctx, func(ctx context.Context, tx *Tx) error {
+	run := r.sessionTx
+	if filter.AllTenants {
+		// Cross-tenant audit view: the tenant session's RLS would hide every
+		// other tenant's rows, so read through the platform identity and use
+		// tenant 0 as the "all tenants" wildcard in SQL.
+		tenantID = 0
+		run = r.platformTx
+	}
+	err := run(ctx, func(ctx context.Context, tx *Tx) error {
 		if _, err := tx.ExecContext(ctx, sqlQuery("ListInvitesDeleteSysTenantInvite"), tenantID); err != nil {
 			return err
 		}
@@ -1563,14 +1577,18 @@ func scanInviteWithNames(scanner interface{ Scan(...any) error }) (Invite, error
 		roleText  string
 		deptName  string
 		postNames string
+		inviter   string
+		tenant    string
 	)
 	err := scanner.Scan(&item.ID, &item.TenantID, &item.Email, &item.InvitedUserID, pq.Array(&item.RoleIDs),
 		&dept, pq.Array(&item.PositionIDs), &adm, &item.Status, &item.InvitedBy, &item.ExpiresAt, &accepted, &at, &item.CreatedAt,
 		&item.DeliveryStatus, &at2, &item.DeliveryError,
-		&roleText, &deptName, &postNames)
+		&roleText, &deptName, &postNames, &inviter, &tenant)
 	if err != nil {
 		return Invite{}, err
 	}
+	item.InviterName = inviter
+	item.TenantName = tenant
 	item.DepartmentID = nullInt64Ptr(dept)
 	item.AcceptedBy = nullInt64Ptr(accepted)
 	item.AcceptedAt = nullTimePtr(at)

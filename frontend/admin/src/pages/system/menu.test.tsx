@@ -327,6 +327,50 @@ describe('MenuPage', () => {
     await waitFor(() => expect(createResourceApi).toHaveBeenCalled(), { timeout: 15000 });
     expect(createResourceApi.mock.calls[0]?.[1]).toMatchObject({ parentId: 2, type: 'button', name: '导出日志' });
   }, 120000);
+
+  it('offers fixed HTTP methods and validates the path only when filled', async () => {
+    const createResourceApi = (await import('@/api/system')).createResourceApi as ReturnType<typeof vi.fn>;
+    createResourceApi.mockClear();
+    mockMenus();
+    render(<StrictMode><MenuPage /></StrictMode>);
+    fireEvent.click(await screen.findByRole('button', { name: '新增' }));
+    await waitFor(() => expect(document.querySelector('.ant-segmented-item-selected')?.textContent).toBe('目录'));
+
+    fireEvent.mouseDown(document.getElementById('parentId')!);
+    await waitFor(() => expect(document.querySelector('.department-tree-select-dropdown .department-tree-title')).not.toBeNull());
+    const treeTitle = (label: string) =>
+      Array.from(document.querySelectorAll('.department-tree-select-dropdown .department-tree-title'))
+        .find((node) => node.textContent?.includes(label));
+    fireEvent.click(treeTitle('组织权限')?.closest('.ant-select-tree-treenode')?.querySelector('.ant-select-tree-switcher')!);
+    await waitFor(() => expect(treeTitle('用户管理')).not.toBeUndefined());
+    fireEvent.click(treeTitle('用户管理')!);
+    fireEvent.mouseDown(document.body);
+    await waitFor(() => expect(document.querySelector('.ant-segmented-item-selected')?.textContent).toBe('按钮'), { timeout: 15000 });
+
+    fireEvent.change(await screen.findByLabelText('菜单名称', { selector: 'input' }), { target: { value: '校验按钮' } });
+    fireEvent.change(await screen.findByLabelText('权限码', { selector: 'input' }), { target: { value: 'system:user:validate' } });
+    const method = await screen.findByLabelText('请求方法');
+    const methodSelect = method.closest('.ant-select') as HTMLElement;
+    fireEvent.mouseDown(methodSelect.querySelector('.ant-select-selector') ?? methodSelect);
+    await waitFor(() =>
+      expect(
+        Array.from(document.querySelectorAll('.ant-select-item-option')).map((node) => node.textContent?.trim()),
+      ).toEqual(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']),
+    );
+    fireEvent.mouseDown(document.body);
+
+    const path = await screen.findByLabelText('接口路径');
+    fireEvent.change(path, { target: { value: 'api/system/users?all=1' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+
+    expect(await screen.findByText('接口路径需以 / 开头且不含查询参数')).toBeInTheDocument();
+    expect(createResourceApi).not.toHaveBeenCalled();
+
+    fireEvent.change(path, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(createResourceApi).toHaveBeenCalled(), { timeout: 15000 });
+    expect(createResourceApi.mock.calls[0]?.[1]).toMatchObject({ path: '' });
+  }, 120000);
 });
 
 
@@ -343,7 +387,10 @@ describe('MenuPage permission buttons', () => {
 
     await waitFor(() => expect(screen.getByLabelText('接口路径')).toHaveValue('/api/system/users'));
     // method/path belong to the route table: visible, never editable.
-    expect(screen.getByLabelText('请求方法')).toHaveValue('POST');
+    const methodControl = screen.getByLabelText('请求方法');
+    // antd v6 renders the selected label as text in .ant-select-content while
+    // the accessible combobox input itself stays empty.
+    expect(methodControl.parentElement).toHaveTextContent('POST');
     expect(screen.getByLabelText('请求方法')).toBeDisabled();
     expect(screen.getByLabelText('接口路径')).toBeDisabled();
     expect(screen.getByLabelText('权限码')).toBeDisabled();
@@ -553,7 +600,7 @@ describe('MenuPage status and component field', () => {
 });
 
 describe('MenuPage directory/page code identity', () => {
-  it('keeps the stored code when the route path changes on edit', async () => {
+  it('regenerates the code when the route path changes on edit', async () => {
     const { updateResourceApi } = await import('@/api/system');
     const updateMock = updateResourceApi as ReturnType<typeof vi.fn>;
     updateMock.mockClear();
@@ -573,7 +620,7 @@ describe('MenuPage directory/page code identity', () => {
     await waitFor(() => expect(updateMock).toHaveBeenCalled());
     const payload = updateMock.mock.calls[0]?.[2] as Record<string, unknown>;
     expect(payload).toMatchObject({
-      code: 'dashboard',
+      code: 'analytics_renamed',
       routePath: '/analytics/renamed',
       name: '工作台改名',
     });

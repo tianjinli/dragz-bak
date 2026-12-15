@@ -99,6 +99,12 @@ describe('NoticeDetailTable', () => {
     vi.clearAllMocks();
   });
 
+  /** Tags actually shown in the cell (the measuring mirror is aria-hidden). */
+  const detailTargetTags = (container: HTMLElement): string[] =>
+    Array.from(
+      container.querySelectorAll('.list-tag-cell > .ant-tag'),
+    ).map((node) => node.textContent ?? '');
+
   const baseDetail = {
     id: 12,
     title: '【演示】平台 v3.1 更新公告',
@@ -155,18 +161,18 @@ describe('NoticeDetailTable', () => {
     expect(scrollCell).toBeTruthy();
   });
 
-  it('keeps target names off the table and only attaches them when present', () => {
-    const { rerender } = render(
+  it('shows 投放对象 as entity tags only for 指定xxx targets', () => {
+    const { container, rerender } = render(
       <NoticeDetailTable
-        detail={{ ...baseDetail, targetType: 'user' }}
-        targetNames={[]}
+        detail={{ ...baseDetail, targetType: 'all' }}
+        targetNames={['张三', '李四']}
         statusLabel="已发布"
         statusColor="green"
       />,
     );
-
+    // 「全部用户」不显示投放对象行，即便传入了名字
     expect(screen.queryByText('投放对象')).not.toBeInTheDocument();
-    expect(screen.queryByText('张三、李四')).not.toBeInTheDocument();
+    expect(detailTargetTags(container)).toEqual([]);
 
     rerender(
       <NoticeDetailTable
@@ -176,10 +182,33 @@ describe('NoticeDetailTable', () => {
         statusColor="green"
       />,
     );
-
-    expect(screen.queryByText('投放对象')).not.toBeInTheDocument();
-    expect(screen.queryByText('张三、李四')).not.toBeInTheDocument();
+    // 「指定用户」单独一行，以标签形式展示（与成员管理角色/岗位一致）
+    expect(screen.getByText('投放对象')).toBeInTheDocument();
+    expect(detailTargetTags(container)).toEqual(['张三', '李四']);
+    // 详情页全部展开：不折叠 +N，也不渲染隐藏的测量副本
+    expect(container.querySelector('.list-tag-cell-expand')).not.toBeNull();
+    expect(container.querySelector('.list-tag-overflow')).toBeNull();
+    expect(container.querySelector('.list-tag-measure')).toBeNull();
+    // 投放范围行只显示类型，不再把名字拼进去
+    expect(screen.getByText('指定用户')).toBeInTheDocument();
     expect(screen.getByText('投放范围')).toBeInTheDocument();
+
+    // 指定部门 / 指定角色同样单独显示
+    for (const [targetType, name] of [
+      ['department', '研发部'],
+      ['role', '角色A'],
+    ] as const) {
+      rerender(
+        <NoticeDetailTable
+          detail={{ ...baseDetail, targetType }}
+          targetNames={[name]}
+          statusLabel="已发布"
+          statusColor="green"
+        />,
+      );
+      expect(screen.getByText('投放对象')).toBeInTheDocument();
+      expect(detailTargetTags(container)).toEqual([name]);
+    }
   });
 
   it('shows revoke info only for revoked notices', () => {

@@ -10,6 +10,7 @@ import './styles/controls.css';
 import './styles/navigation.css';
 import './styles/forms.css';
 import './styles/auth.css';
+import './styles/file-upload.css';
 import { initLocale } from './stores/locale';
 import { initAutohideScrollbar } from './utils/scrollbar-autohide';
 

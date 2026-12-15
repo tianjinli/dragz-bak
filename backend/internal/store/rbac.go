@@ -728,24 +728,6 @@ func (r *AuthRepository) ListAssignableMenuResources(ctx context.Context, superA
 	return items, nil
 }
 
-// PinDirectoryPageMenuCode keeps sys_menu.code for directory and page rows.
-// The admin UI derives a code from the route path on create only; on edit the
-// code is the stable translation key (menu.<code>) and must not follow renames
-// or route changes.
-func (r *AuthRepository) PinDirectoryPageMenuCode(ctx context.Context, menuID uint64, input SaveMenuInput) (SaveMenuInput, error) {
-	row, err := r.queries.GetMenuManagedFields(ctx, int64(menuID))
-	if errors.Is(err, sql.ErrNoRows) {
-		return input, ErrNotFound
-	}
-	if err != nil {
-		return input, err
-	}
-	if row.Type == "directory" || row.Type == "page" {
-		input.Code = row.Code
-	}
-	return input, nil
-}
-
 // lockManagedMenuFields overwrites every field the route-table sync owns when
 // the target row is a sync-owned permission button. Only name and sort survive,
 // which is what the admin UI is allowed to change.
@@ -881,10 +863,6 @@ func (r *AuthRepository) UpdateMenu(ctx context.Context, menuID uint64, input Sa
 		return err
 	}
 	input, err := r.lockManagedMenuFields(ctx, menuID, input)
-	if err != nil {
-		return err
-	}
-	input, err = r.PinDirectoryPageMenuCode(ctx, menuID, input)
 	if err != nil {
 		return err
 	}

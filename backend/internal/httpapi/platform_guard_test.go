@@ -15,6 +15,11 @@ func TestPlatformConsoleIsGuarded(t *testing.T) {
 		"/api/system/auth-providers",
 		"/api/system/storage-configs",
 		"/api/system/storage-configs/:id/test",
+		"/api/system/mail-configs",
+		"/api/system/mail-configs/:id",
+		"/api/system/mail-configs/:id/enabled",
+		"/api/system/mail-configs/:id/default",
+		"/api/system/mail-configs/:id/test",
 		"/api/system/dictionaries",
 		"/api/system/dictionary-items/:id",
 		"/api/system/jobs",
@@ -59,6 +64,7 @@ func TestTenantReadableSurfacesStayOpen(t *testing.T) {
 		"/api/system/dictionary-values/:code": false,
 		"/api/system/mail-logs":               false,
 		"/api/system/roles/:id/grants":        false,
+		"/api/system/upload-limit":            false,
 	}
 	for _, route := range Routes() {
 		if _, ok := open[route.Path]; !ok {

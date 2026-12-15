@@ -170,6 +170,15 @@ function isValidMenuRoutePath(value: string) {
     text.startsWith("https://")
   );
 }
+const API_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
+/** Both endpoint fields are optional; these checks only run when filled in. */
+function isValidApiMethod(value: string) {
+  return API_METHODS.includes(value.trim().toUpperCase());
+}
+function isValidApiPath(value: string) {
+  const text = value.trim();
+  return text.startsWith("/") && !/[\s?#]/.test(text);
+}
 function sanitizeMenuCodeSegment(segment: string) {
   const lowered = segment.trim().toLowerCase();
   if (!lowered) return "";
@@ -246,20 +255,15 @@ function menuCodeFromRoutePath(routePath: string, name: string) {
   if (!code) return menuCodeFromName(name);
   return code;
 }
-function mapMenuSubmitValues(
-  values: Record<string, unknown>,
-  editing: ResourceRecord | null,
-) {
+function mapMenuSubmitValues(values: Record<string, unknown>) {
   const type = String(values.type ?? "");
   if (type === "directory" || type === "page") {
-    const existingCode = String(editing?.code ?? "").trim();
     const routePath = String(values.routePath ?? "").trim();
-    const code =
-      String(values.code ?? "").trim() ||
-      existingCode ||
-      (routePath
-        ? menuCodeFromRoutePath(routePath, String(values.name ?? ""))
-        : menuCodeFromName(String(values.name ?? "")));
+    // A route's code is its identity: regenerating it on edit keeps it in
+    // sync when the route path changes, on both create and update.
+    const code = routePath
+      ? menuCodeFromRoutePath(routePath, String(values.name ?? ""))
+      : menuCodeFromName(String(values.name ?? ""));
     return { ...values, code };
   }
   return values;
@@ -353,9 +357,22 @@ export const MenuPage = resource(() => ({
     {
       key: "method",
       label: i18n.t("system.org.requestMethod"),
+      type: "select",
+      options: API_METHODS.map((value) => ({ label: value, value })),
       disabledOnEdit: isManagedButton,
       dependencies: ["type"],
       visibleWhen: (getFieldValue) => getFieldValue("type") === "button",
+      rules: () => [
+        {
+          validator: async (_rule, value) => {
+            const text = String(value ?? "").trim();
+            if (!text) return;
+            if (!isValidApiMethod(text)) {
+              throw new Error(i18n.t("system.org.requestMethodInvalid"));
+            }
+          },
+        },
+      ],
     },
     {
       key: "path",
@@ -363,6 +380,17 @@ export const MenuPage = resource(() => ({
       disabledOnEdit: isManagedButton,
       dependencies: ["type"],
       visibleWhen: (getFieldValue) => getFieldValue("type") === "button",
+      rules: () => [
+        {
+          validator: async (_rule, value) => {
+            const text = String(value ?? "").trim();
+            if (!text) return;
+            if (!isValidApiPath(text)) {
+              throw new Error(i18n.t("system.org.apiPathInvalid"));
+            }
+          },
+        },
+      ],
     },
     {
       key: "routePath",

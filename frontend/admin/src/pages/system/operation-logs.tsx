@@ -13,6 +13,7 @@ import {
   type DataTableQuery,
 } from "@/components/DataTablePage";
 import { formatDateTime } from "@/utils/format-time";
+import { jsonBlockStyle } from "@/utils/code-block";
 import { formatBrowser, formatDevice } from "@/utils/user-agent";
 import i18n from "@/i18n";
 
@@ -76,22 +77,6 @@ const operationLogColumns = (): TableColumnsType<ResourceRecord> =>
     onHeaderCell: () => ({ style: { whiteSpace: "nowrap" as const } }),
     onCell: () => ({ style: { whiteSpace: "nowrap" as const } }),
   }));
-function jsonBlockStyle(token: ReturnType<typeof theme.useToken>["token"]) {
-  return {
-    margin: 0,
-    padding: token.paddingSM,
-    borderRadius: token.borderRadius,
-    background: token.colorFillQuaternary,
-    color: token.colorText,
-    fontSize: token.fontSizeSM,
-    lineHeight: token.lineHeightSM,
-    maxHeight: 240,
-    overflow: "auto",
-    whiteSpace: "pre-wrap" as const,
-    wordBreak: "break-word" as const,
-  };
-}
-
 function hasAuditSnapshot(value: unknown) {
   if (value == null) return false;
   if (typeof value === "object") {
@@ -185,6 +170,9 @@ function OperationLogDetailDrawer({
           ) : null}
           <Collapse
             destroyOnHidden
+            // 技术信息默认展开：排障时最常看的就是 method/path/权限码，
+            // 多一次点击不值得；要看变更前后快照时再收起。
+            defaultActiveKey={["technical"]}
             items={[
               {
                 key: "technical",

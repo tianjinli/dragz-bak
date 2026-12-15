@@ -27,6 +27,7 @@ system:config:query|查询参数|Query Config|system_config|GET|/api/system/conf
 system:config:update|修改参数|Update Config|system_config|PUT|/api/system/configs/:key
 system:config:auth-provider|第三方登录|Third-party Login|system_config|GET|/api/system/auth-providers
 system:config:storage|存储配置|Storage Config|system_config|GET|/api/system/storage-configs
+system:config:mail|邮件配置|Mail Config|system_config|GET|/api/system/mail-configs
 system:dict:query|查询字典|Query Dictionary|system_dict|GET|/api/system/dictionaries
 system:dict:create|新增字典|Create Dictionary|system_dict|POST|/api/system/dictionaries
 system:dict:manage|字典管理|Dictionary Management|system_dict|POST|/api/system/dictionaries

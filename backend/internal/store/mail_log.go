@@ -24,27 +24,40 @@ const (
 
 // MailLog is one row of the outbound mail audit trail.
 type MailLog struct {
-	ID        uint64    `json:"id"`
-	TenantID  uint64    `json:"tenantId"`
-	Source    string    `json:"source"`
-	Recipient string    `json:"recipient"`
-	Subject   string    `json:"subject"`
-	Content   string    `json:"content"`
-	Status    string    `json:"status"`
-	Error     string    `json:"error"`
-	CreatedAt time.Time `json:"createdAt"`
+	ID         uint64    `json:"id"`
+	TenantID   uint64    `json:"tenantId"`
+	// MailConfigID is the sys_mail_config account the message went through;
+	// 0 means a legacy row or no persisted account (unconfigured skip, or the
+	// throwaway form-based test send). MailConfigName is resolved by the list
+	// query via LEFT JOIN and survives soft-deleted accounts.
+	MailConfigID   uint64 `json:"mailConfigId"`
+	MailConfigName string `json:"mailConfigName"`
+	Source     string    `json:"source"`
+	Recipient  string    `json:"recipient"`
+	Subject    string    `json:"subject"`
+	Content    string    `json:"content"`
+	Status     string    `json:"status"`
+	Error      string    `json:"error"`
+	CreatedAt  time.Time `json:"createdAt"`
+	// SentAt is when the send attempt started (099). It differs from
+	// CreatedAt by the SMTP conversation length; NULL for legacy rows.
+	SentAt *time.Time `json:"sentAt"`
 }
 
 // MailLogInput is written after every send attempt. TenantID 0 means a
-// platform-global message (the settings-page test mail).
+// platform-global message (the settings-page test mail). MailConfigID 0 means
+// no persisted SMTP account was involved. SentAt is the attempt start time;
+// nil means unknown (legacy writers).
 type MailLogInput struct {
-	TenantID  uint64
-	Source    string
-	Recipient string
-	Subject   string
-	Content   string
-	Status    string
-	Error     string
+	TenantID     uint64
+	MailConfigID uint64
+	Source       string
+	Recipient    string
+	Subject      string
+	Content      string
+	Status       string
+	Error        string
+	SentAt       *time.Time
 }
 
 // MailLogFilter is the list page query.
@@ -75,7 +88,7 @@ func (r *TenantRepository) LogMail(ctx context.Context, in MailLogInput) error {
 
 	return r.platformTx(ctx, func(ctx context.Context, tx *Tx) error {
 		_, err := tx.ExecContext(ctx, sqlQuery("LogMailInsertSysMailLog"),
-			in.TenantID, source, recipient, subject, content, status, message,
+			in.TenantID, in.MailConfigID, source, recipient, subject, content, status, message, in.SentAt,
 		)
 		return err
 	})
@@ -92,40 +105,48 @@ func (r *TenantRepository) ListMailLogs(ctx context.Context, filter MailLogFilte
 	}
 	status := strings.TrimSpace(filter.Status)
 
-	db := r.db
+	var (
+		items []MailLog
+		total int64
+	)
+	// The tenant view must run inside the request transaction: RLS reads
+	// app.tenant_id from the transaction's SET LOCAL, and a bare pool query
+	// has no tenant session at all (it would see zero rows). The platform view
+	// takes the opposite path — a fresh bypass transaction.
+	run := r.sessionTx
 	if filter.AllTenants {
-		if platformDB := r.platformHandle(); platformDB != nil {
-			db = platformDB
+		run = r.platformTx
+	}
+	err := run(ctx, func(ctx context.Context, tx *Tx) error {
+		if err := tx.QueryRowContext(ctx, sqlQuery("ListMailLogsSelectSysMailLog"), pattern, status).Scan(&total); err != nil {
+			return fmt.Errorf("count mail logs: %w", err)
 		}
-	}
 
-	var total int64
-	if err := db.QueryRowContext(ctx, sqlQuery("ListMailLogsSelectSysMailLog"), pattern, status).Scan(&total); err != nil {
-		return nil, 0, fmt.Errorf("count mail logs: %w", err)
-	}
-
-	rows, err := db.QueryContext(ctx, sqlQuery("ListMailLogsSelectSysMailLog2"),
-		pattern, status, pageSize, (page-1)*pageSize)
-	if err != nil {
-		return nil, 0, fmt.Errorf("list mail logs: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	items := make([]MailLog, 0, pageSize)
-	for rows.Next() {
-		var item MailLog
-		if err := rows.Scan(
-			&item.ID, &item.TenantID, &item.Source, &item.Recipient,
-			&item.Subject, &item.Content, &item.Status, &item.Error, &item.CreatedAt,
-		); err != nil {
-			return nil, 0, fmt.Errorf("scan mail log: %w", err)
+		rows, err := tx.QueryContext(ctx, sqlQuery("ListMailLogsSelectSysMailLog2"),
+			pattern, status, pageSize, (page-1)*pageSize)
+		if err != nil {
+			return fmt.Errorf("list mail logs: %w", err)
 		}
-		items = append(items, item)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, 0, fmt.Errorf("iterate mail logs: %w", err)
-	}
-	return items, total, nil
+		defer rows.Close()
+
+		items = make([]MailLog, 0, pageSize)
+		for rows.Next() {
+			var item MailLog
+			if err := rows.Scan(
+				&item.ID, &item.TenantID, &item.Source, &item.Recipient,
+				&item.Subject, &item.Content, &item.Status, &item.Error, &item.CreatedAt,
+				&item.MailConfigID, &item.MailConfigName, &item.SentAt,
+			); err != nil {
+				return fmt.Errorf("scan mail log: %w", err)
+			}
+			items = append(items, item)
+		}
+		if err := rows.Err(); err != nil {
+			return fmt.Errorf("iterate mail logs: %w", err)
+		}
+		return nil
+	})
+	return items, total, err
 }
 
 func truncate(value string, limit int) string {

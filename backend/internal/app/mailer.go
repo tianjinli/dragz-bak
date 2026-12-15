@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -16,14 +15,12 @@ import (
 	"dragz-admin/backend/platform/mailer"
 )
 
-// ConfigMailer is the system-level mail sender. It reads the deployment's
-// mail.* sys_config keys on every send, so an operator edits the SMTP account
-// in 配置管理 → 邮件配置 and the next message uses it — no restart, no cache
-// to invalidate. There is no separate on/off flag: a complete host + SMTP
-// account means mail is enabled, and removing either key disables it. The
-// sender address is derived from the account, so it is not a separate field.
-// Unlike the notify plugin it exists independently of the plugin runtime:
-// core features such as tenant invitations depend on it.
+// ConfigMailer is the system-level mail sender. It reads the default enabled
+// sys_mail_config row on every send, so an operator edits the SMTP account in
+// 配置管理 → 邮件配置 and the next message uses it — no restart, no cache to
+// invalidate. The sender address is derived from the account, so it is not a
+// separate field. Unlike the notify plugin it exists independently of the
+// plugin runtime: core features such as tenant invitations depend on it.
 type ConfigMailer struct {
 	auth    *store.AuthRepository
 	secrets *security.SecretBox
@@ -35,61 +32,78 @@ func NewConfigMailer(auth *store.AuthRepository, secrets *security.SecretBox) *C
 	return &ConfigMailer{auth: auth, secrets: secrets}
 }
 
-// mailConfigKeys maps every mail.* sys_config key. The password is stored
-// SecretBox-encrypted (is_secret) and decrypted here, in memory only.
-const (
-	mailKeyHost       = "mail.smtp.host"
-	mailKeyPort       = "mail.smtp.port"
-	mailKeyEncryption = "mail.smtp.encryption"
-	mailKeyUsername   = "mail.smtp.username"
-	mailKeyPassword   = "mail.smtp.password"
-)
+// MailConfigTracker is implemented by senders that can report which persisted
+// sys_mail_config account a message went through, so mail-log rows reference
+// the configuration. Senders without a persisted account (test stubs) are not
+// required to implement it; their log rows record mail_config_id 0.
+type MailConfigTracker interface {
+	SendTracked(ctx context.Context, msg mailer.Message) (configID uint64, err error)
+}
+
+// SendTrackedMail sends through sender and reports the sys_mail_config id the
+// message used. It is the single path every mail-log writer takes, so the log
+// and the actual send always agree on the account.
+func SendTrackedMail(ctx context.Context, sender mailer.Sender, msg mailer.Message) (uint64, error) {
+	if tracker, ok := sender.(MailConfigTracker); ok {
+		return tracker.SendTracked(ctx, msg)
+	}
+	return 0, sender.Send(ctx, msg)
+}
 
 // Send implements the platform mailer sender contract. ErrUnconfigured means
 // "mail disabled or required keys missing" — a skip, not a delivery failure.
 func (m *ConfigMailer) Send(ctx context.Context, msg mailer.Message) error {
-	cfg, err := m.loadConfig(ctx)
-	if err != nil {
-		return err
-	}
-	return mailer.Send(ctx, cfg, msg)
+	_, err := m.SendTracked(ctx, msg)
+	return err
 }
 
-// loadConfig assembles the engine config from sys_config. Every missing
-// required key degrades to ErrUnconfigured so callers see one skip signal
-// instead of distinguishing "off" from "half configured".
-func (m *ConfigMailer) loadConfig(ctx context.Context) (mailer.Config, error) {
-	var cfg mailer.Config
-	read := func(key string) string {
-		value, err := m.auth.ConfigValue(ctx, key)
-		if err != nil {
-			return ""
-		}
-		return value
+// SendTracked is Send plus the id of the sys_mail_config row the message used.
+// The id is returned even when delivery fails — only a load failure
+// (ErrUnconfigured) has no account behind it and reports 0.
+func (m *ConfigMailer) SendTracked(ctx context.Context, msg mailer.Message) (uint64, error) {
+	config, err := m.loadConfigRow(ctx)
+	if err != nil {
+		return 0, err
 	}
-	cfg.Host = read(mailKeyHost)
-	cfg.Username = read(mailKeyUsername)
-	cfg.Encryption = read(mailKeyEncryption)
-	cfg.From = mailer.SenderAddress(cfg.Host, cfg.Username)
+	cfg, err := m.ConfigFromStore(config)
+	if err != nil {
+		return 0, err
+	}
+	return config.ID, mailer.Send(ctx, cfg, msg)
+}
+
+// loadConfigRow loads the default enabled entity. A missing or incomplete row
+// degrades to ErrUnconfigured so callers see one skip signal instead of
+// distinguishing "off" from "half configured".
+func (m *ConfigMailer) loadConfigRow(ctx context.Context) (store.MailConfig, error) {
+	config, err := m.auth.DefaultMailConfig(ctx)
+	if err != nil {
+		return store.MailConfig{}, mailer.ErrUnconfigured
+	}
+	return config, nil
+}
+
+// ConfigFromStore converts one persisted SMTP account into an engine config.
+// The password ciphertext never leaves this method in plaintext; the HTTP
+// test-send handler reuses it so saved and live sends use identical settings.
+func (m *ConfigMailer) ConfigFromStore(config store.MailConfig) (mailer.Config, error) {
+	cfg := mailer.Config{
+		Host: strings.TrimSpace(config.SmtpHost), Port: config.SmtpPort,
+		Username: strings.TrimSpace(config.Username), Encryption: config.Encryption,
+	}
+	// 发件邮箱 overrides the username-derived sender when set; 发件人 becomes
+	// the display name in the From header. Empty values keep the old behavior.
+	if from := strings.TrimSpace(config.SenderEmail); from != "" {
+		cfg.From = from
+	} else {
+		cfg.From = mailer.SenderAddress(cfg.Host, cfg.Username)
+	}
+	cfg.FromName = strings.TrimSpace(config.SenderName)
 	if cfg.Host == "" || cfg.From == "" {
 		return cfg, mailer.ErrUnconfigured
 	}
-
-	if port := read(mailKeyPort); port != "" {
-		parsed, err := strconv.Atoi(strings.TrimSpace(port))
-		if err != nil {
-			return cfg, fmt.Errorf("%w: mail.smtp.port is not numeric: %s", mailer.ErrInvalidConfig, port)
-		}
-		cfg.Port = parsed
-	} else {
-		cfg.Port = 465
-	}
-
-	// A masked value can only appear through a config write that kept the
-	// stored secret; ConfigValue on the raw column never returns the mask.
-	password := read(mailKeyPassword)
-	if password != "" {
-		plain, err := m.secrets.Decrypt(password)
+	if config.Password != "" {
+		plain, err := m.secrets.Decrypt(config.Password)
 		if err != nil {
 			return cfg, fmt.Errorf("mailer: decrypt password: %w", err)
 		}
@@ -98,12 +112,15 @@ func (m *ConfigMailer) loadConfig(ctx context.Context) (mailer.Config, error) {
 	return cfg, nil
 }
 
-// SavedConfig exposes the persisted SMTP account so the test-mail handler can
-// merge unsaved form values over it — notably when the password field still
-// holds the masked placeholder. Future sends call loadConfig again, so a save
-// immediately replaces the config used by every subsequent message.
+// SavedConfig exposes the persisted default SMTP account so the legacy
+// form-based test-mail handler can fall back on its port and password. Future
+// sends call loadConfigRow again, so a save immediately replaces the sender.
 func (m *ConfigMailer) SavedConfig(ctx context.Context) (mailer.Config, error) {
-	return m.loadConfig(ctx)
+	config, err := m.loadConfigRow(ctx)
+	if err != nil {
+		return mailer.Config{}, err
+	}
+	return m.ConfigFromStore(config)
 }
 
 // SendInviteMail delivers one invite link and records the outcome on the
@@ -112,16 +129,28 @@ func (m *ConfigMailer) SavedConfig(ctx context.Context) (mailer.Config, error) {
 // "pending". A delivery failure never invalidates the invitation — the admin
 // copies the link manually instead. An empty to address skips SMTP. The
 // optional from address shows the inviter as the message sender.
-func (appCtx *Context) SendInviteMail(inviteID, tenantID uint64, from, to, subject, body string) {
-	_ = appCtx.SendInviteMailWithStatus(inviteID, tenantID, from, to, subject, body)
+func (appCtx *Context) SendInviteMail(inviteID, tenantID uint64, from, to, subject, textBody, htmlBody string) {
+	_ = appCtx.SendInviteMailWithStatus(inviteID, tenantID, from, to, subject, textBody, htmlBody)
 }
 
 // SendInviteMailWithStatus is the reporting variant used when the caller must
 // tell the operator what happened (platform tenant creation). The returned
-// value is the status persisted on the invite row.
-func (appCtx *Context) SendInviteMailWithStatus(inviteID, tenantID uint64, from, to, subject, body string) string {
+// value is the status persisted on the invite row. HTMLBody wins at render
+// time when both bodies are present (see mailer.Message); the mail-log preview
+// keeps using the text body so it stays a plain one-liner.
+func (appCtx *Context) SendInviteMailWithStatus(inviteID, tenantID uint64, from, to, subject, textBody, htmlBody string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
+	// The attempt start time, not the log-write time: the SMTP conversation
+	// can take seconds and the audit page shows when delivery began.
+	sentAt := time.Now()
+
+	// The log preview prefers the plain text body; fall back to the HTML one
+	// (mailLogContent strips tags) when the caller only supplied HTML.
+	logBody := strings.TrimSpace(textBody)
+	if logBody == "" {
+		logBody = htmlBody
+	}
 
 	to = strings.TrimSpace(to)
 	if to == "" || appCtx.Mailer == nil {
@@ -132,57 +161,69 @@ func (appCtx *Context) SendInviteMailWithStatus(inviteID, tenantID uint64, from,
 		if err := appCtx.Tenants.MarkInviteDelivery(ctx, inviteID, store.InviteMailSkipped, ""); err != nil {
 			logx.Errorf("invite %d mail skipped but status write failed: %v", inviteID, err)
 		}
-		appCtx.logMail(ctx, tenantID, store.MailSourceInvite, to, subject, mailLogContent(body), store.MailStatusSkipped, reason)
+		appCtx.logMail(ctx, tenantID, 0, &sentAt, store.MailSourceInvite, to, subject, mailLogContent(logBody), store.MailStatusSkipped, reason)
 		return store.InviteMailSkipped
 	}
 
-	err := appCtx.Mailer.Send(ctx, mailer.Message{
+	configID, err := SendTrackedMail(ctx, appCtx.Mailer, mailer.Message{
 		To:       to,
 		From:     from,
 		Subject:  subject,
-		TextBody: body,
+		TextBody: textBody,
+		HTMLBody: htmlBody,
 	})
 	switch {
 	case err == nil:
 		if err := appCtx.Tenants.MarkInviteDelivery(ctx, inviteID, store.InviteMailSent, ""); err != nil {
 			logx.Errorf("invite %d delivered but status write failed: %v", inviteID, err)
 		}
-		appCtx.logMail(ctx, tenantID, store.MailSourceInvite, to, subject, mailLogContent(body), store.MailStatusSent, "")
+		appCtx.logMail(ctx, tenantID, configID, &sentAt, store.MailSourceInvite, to, subject, mailLogContent(logBody), store.MailStatusSent, "")
 		return store.InviteMailSent
 	case errors.Is(err, mailer.ErrUnconfigured):
 		if err := appCtx.Tenants.MarkInviteDelivery(ctx, inviteID, store.InviteMailSkipped, ""); err != nil {
 			logx.Errorf("invite %d mail skipped but status write failed: %v", inviteID, err)
 		}
-		appCtx.logMail(ctx, tenantID, store.MailSourceInvite, to, subject, mailLogContent(body), store.MailStatusSkipped, err.Error())
+		appCtx.logMail(ctx, tenantID, configID, &sentAt, store.MailSourceInvite, to, subject, mailLogContent(logBody), store.MailStatusSkipped, err.Error())
 		return store.InviteMailSkipped
 	default:
 		if err := appCtx.Tenants.MarkInviteDelivery(ctx, inviteID, store.InviteMailFailed, err.Error()); err != nil {
 			logx.Errorf("invite %d mail failed and status write also failed: %v", inviteID, err)
 		}
 		logx.Errorf("invite %d mail delivery failed: %v", inviteID, err)
-		appCtx.logMail(ctx, tenantID, store.MailSourceInvite, to, subject, mailLogContent(body), store.MailStatusFailed, err.Error())
+		appCtx.logMail(ctx, tenantID, configID, &sentAt, store.MailSourceInvite, to, subject, mailLogContent(logBody), store.MailStatusFailed, err.Error())
 		return store.InviteMailFailed
 	}
 }
 
 // logMail is best-effort: a logging failure must never change the delivery
-// outcome the caller is about to report.
-func (appCtx *Context) logMail(ctx context.Context, tenantID uint64, source, to, subject, content, status, message string) {
+// outcome the caller is about to report. configID is the sys_mail_config
+// account the message used (0 when none — see MailLogInput.MailConfigID);
+// sentAt is the attempt start time (nil for legacy writers).
+func (appCtx *Context) logMail(ctx context.Context, tenantID, configID uint64, sentAt *time.Time, source, to, subject, content, status, message string) {
 	if appCtx.Tenants == nil {
 		return
 	}
 	if err := appCtx.Tenants.LogMail(ctx, store.MailLogInput{
-		TenantID: tenantID, Source: source, Recipient: to, Subject: subject,
-		Content: content, Status: status, Error: message,
+		TenantID: tenantID, MailConfigID: configID, Source: source, Recipient: to,
+		Subject: subject, Content: content, Status: status, Error: message, SentAt: sentAt,
 	}); err != nil {
 		logx.Errorf("record mail log (%s -> %s): %v", source, to, err)
 	}
 }
 
-var mailLogTagRe = regexp.MustCompile(`<[^>]*>`)
+var (
+	mailLogTagRe = regexp.MustCompile(`<[^>]*>`)
+	// An invite link carries a one-time acceptance token. Mail rows are
+	// readable by tenant admins, so the token must never be persisted — just
+	// as verify-code mail already masks its OTP before calling LogMail.
+	inviteTokenRe = regexp.MustCompile(`(/auth/invite/)[A-Za-z0-9_-]+`)
+)
 
 // mailLogContent turns an HTML or plain-text body into a one-line preview for
-// the audit list. Store truncates it further before writing.
+// the audit list. Store truncates it further before writing. The invite link
+// keeps its shape (so the log still says which kind of mail went out) but its
+// token is replaced with a mask.
 func mailLogContent(body string) string {
-	return strings.Join(strings.Fields(mailLogTagRe.ReplaceAllString(body, " ")), " ")
+	text := inviteTokenRe.ReplaceAllString(mailLogTagRe.ReplaceAllString(body, " "), "${1}****")
+	return strings.TrimSpace(strings.Join(strings.Fields(text), " "))
 }

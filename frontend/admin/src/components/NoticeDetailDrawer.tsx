@@ -2,13 +2,11 @@ import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Drawer, Tag, theme } from "antd";
 import { useTranslation } from "react-i18next";
 import {
-  listDepartmentsApi,
-  listRolesApi,
-  listUsersApi,
+  listNoticeTargetsApi,
   type ResourceRecord,
 } from "@/api/system";
+import { EntityTags } from "@/components/EntityTags";
 import { NoticePriorityTag } from "@/components/NoticePriorityTag";
-import { TableEllipsisTip } from "@/components/TableEllipsisTip";
 import { RichTextContent } from "@/components/RichTextEditor";
 import { formatDateTime } from "@/utils/format-time";
 import { normalizeNoticeType } from "@/utils/notice";
@@ -56,18 +54,23 @@ export function NoticeDetailTable({
   const vertical = `1px solid ${token.colorSplit}`;
   const time = (value: unknown) =>
     value ? formatDateTime(value as string | number | Date) : "—";
+  const targetType = String(detail.targetType ?? "all");
   const targetTypeLabel = String(
     {
       all: t("system.content.targetAll"),
       user: t("system.content.targetUser"),
       department: t("system.content.targetDepartment"),
       role: t("system.content.targetRole"),
-    }[String(detail.targetType ?? "all")] ??
+    }[targetType] ??
       detail.targetType ??
       "—",
   );
-  const targetNamesText =
-    targetNames.length > 0 ? targetNames.join("、") : "";
+  // 仅「指定用户/部门/角色」才在下方单独占一行展示投放对象；「全部用户」不展示。
+  const hasSpecificTargets =
+    targetType === "user" ||
+    targetType === "department" ||
+    targetType === "role";
+  const targetTags = targetNames.map((name) => ({ name }));
 
   const rows: NoticeDetailCell[][] = [
     [{ label: t("system.content.title"), value: String(detail.title ?? "") || "—" }],
@@ -107,18 +110,18 @@ export function NoticeDetailTable({
       },
       {
         label: t("system.content.targetType"),
-        value: targetNamesText ? (
-          <span style={{ flex: "1 1 auto", minWidth: 0 }}>
-            <TableEllipsisTip title={`${targetTypeLabel}：${targetNamesText}`}>
-              {`${targetTypeLabel}：${targetNamesText}`}
-            </TableEllipsisTip>
-          </span>
-        ) : (
-          targetTypeLabel
-        ),
+        value: targetTypeLabel,
       },
     ],
   ];
+  if (hasSpecificTargets) {
+    rows.push([
+      {
+        label: t("system.content.targetIds"),
+        value: <EntityTags items={targetTags} expand />,
+      },
+    ]);
+  }
   if (detail.publishAt) {
     rows.push([
       { label: t("system.content.publishedAt"), value: time(detail.publishAt) },
@@ -235,25 +238,19 @@ async function resolveTargetNames(detail: ResourceRecord) {
   const ids = Array.isArray(detail.targetIds) ? detail.targetIds : [];
   if (type === "all" || ids.length === 0) return [];
   const want = new Set(ids.map((value) => Number(value)));
-  if (type === "user") {
-    const page = await listUsersApi({ page: 1, pageSize: 200 });
-    return (page.items || [])
-      .filter((row) => want.has(Number(row.id)))
-      .map((row) => String(row.nickname || row.username || row.id));
+  if (type !== "user" && type !== "department" && type !== "role") {
+    return ids.map((value) => String(value));
   }
-  if (type === "department") {
-    const rows = await listDepartmentsApi();
-    return rows
+  // 与公告管理页共用同一个租户作用域的候选接口。旧的 listUsersApi 等是
+  // 平台控制台接口，租户用户调用会被守卫拒绝，导致这里拿不到名字。
+  try {
+    const { items } = await listNoticeTargetsApi(type);
+    return items
       .filter((row) => want.has(Number(row.id)))
-      .map((row) => String(row.name || row.id));
+      .map((row) => String(row.label));
+  } catch {
+    return ids.map((value) => String(value));
   }
-  if (type === "role") {
-    const rows = await listRolesApi();
-    return rows
-      .filter((row) => want.has(Number(row.id)))
-      .map((row) => String(row.name || row.code || row.id));
-  }
-  return ids.map((value) => String(value));
 }
 
 export function NoticeDetailDrawer({

@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const apiMocks = vi.hoisted(() => ({
   listResourceApi: vi.fn(),
   listDepartmentsApi: vi.fn(),
-  listUsersApi: vi.fn(),
+  listUsersApi: vi.fn(), // regression sentinel: the department form must never call the platform-only users API
+  listMembers: vi.fn(),
 }));
 
 vi.mock('@/api/system', () => ({
@@ -20,6 +21,7 @@ vi.mock('@/api/system', () => ({
   listMenusApi: async () => [],
   listAssignableMenusApi: async () => [],
 }));
+vi.mock('@/api/lifecycle', () => ({ listMembers: apiMocks.listMembers }));
 vi.mock('@/stores/access', () => ({ hasAccessByCodes: () => true }));
 
 const preferencesState = {
@@ -62,12 +64,10 @@ describe('DepartmentPage edit drawer', () => {
   it('brings the current record into the edit form', async () => {
     apiMocks.listResourceApi.mockResolvedValue(departments);
     apiMocks.listDepartmentsApi.mockResolvedValue(departments);
-    apiMocks.listUsersApi.mockImplementation(({ departmentId }: { departmentId: number }) => Promise.resolve({
-      items: departmentId === 1
-        ? [{ id: 11, username: 'zhangsan', nickname: '张三', departmentId: 1 }]
-        : [{ id: 12, username: 'lisi', nickname: '李四', departmentId: 2 }],
-      total: 1,
-    }));
+    apiMocks.listMembers.mockResolvedValue([
+      { userId: 11, username: 'zhangsan', nickname: '张三', email: '', departmentId: 1, enabled: true },
+      { userId: 12, username: 'lisi', nickname: '李四', email: '', departmentId: 2, enabled: true },
+    ]);
 
     render(<StrictMode><DepartmentPage /></StrictMode>);
 
@@ -91,7 +91,7 @@ describe('DepartmentPage edit drawer', () => {
   it('places the expand toggle left of the department name inside the name cell', async () => {
     apiMocks.listResourceApi.mockResolvedValue(departments);
     apiMocks.listDepartmentsApi.mockResolvedValue(departments);
-    apiMocks.listUsersApi.mockResolvedValue({ items: [], total: 0 });
+    apiMocks.listMembers.mockResolvedValue([]);
 
     const { container } = render(<StrictMode><DepartmentPage /></StrictMode>);
 
@@ -117,7 +117,7 @@ describe('DepartmentPage edit drawer', () => {
     });
     apiMocks.listResourceApi.mockResolvedValue(departments);
     apiMocks.listDepartmentsApi.mockResolvedValue(departments);
-    apiMocks.listUsersApi.mockResolvedValue({ items: [], total: 0 });
+    apiMocks.listMembers.mockResolvedValue([]);
 
     const { container } = render(<StrictMode><DepartmentPage /></StrictMode>);
 
@@ -153,7 +153,7 @@ describe('DepartmentPage edit drawer', () => {
     const updateResourceApi = (await import('@/api/system')).updateResourceApi as ReturnType<typeof vi.fn>;
     apiMocks.listResourceApi.mockResolvedValue(departments);
     apiMocks.listDepartmentsApi.mockResolvedValue(departments);
-    apiMocks.listUsersApi.mockResolvedValue({ items: [], total: 0 });
+    apiMocks.listMembers.mockResolvedValue([]);
 
     render(<StrictMode><DepartmentPage /></StrictMode>);
 
@@ -169,7 +169,7 @@ describe('DepartmentPage edit drawer', () => {
   it('treats a root department parentId 0 as no parent in the edit dialog', async () => {
     apiMocks.listResourceApi.mockResolvedValue([departments[0]]);
     apiMocks.listDepartmentsApi.mockResolvedValue([departments[0]]);
-    apiMocks.listUsersApi.mockResolvedValue({ items: [], total: 0 });
+    apiMocks.listMembers.mockResolvedValue([]);
 
     render(<StrictMode><DepartmentPage /></StrictMode>);
     fireEvent.click(await screen.findByRole('button', { name: '修改' }));
@@ -184,7 +184,9 @@ describe('DepartmentPage edit drawer', () => {
   it('still shows the leader name even when the leader is outside the loaded department options', async () => {
     apiMocks.listResourceApi.mockResolvedValue([departments[1]]);
     apiMocks.listDepartmentsApi.mockResolvedValue(departments);
-    apiMocks.listUsersApi.mockResolvedValue({ items: [{ id: 99, username: 'other', nickname: '其他人', departmentId: 1 }], total: 1 });
+    apiMocks.listMembers.mockResolvedValue([
+      { userId: 99, username: 'other', nickname: '其他人', email: '', departmentId: 1, enabled: true },
+    ]);
 
     render(<StrictMode><DepartmentPage /></StrictMode>);
     fireEvent.click(await screen.findByRole('button', { name: '修改' }));
@@ -198,7 +200,7 @@ describe('DepartmentPage edit drawer', () => {
   it('opens the create dialog prefilled with the row as parent when clicking 新增下级', async () => {
     apiMocks.listResourceApi.mockResolvedValue(departments);
     apiMocks.listDepartmentsApi.mockResolvedValue(departments);
-    apiMocks.listUsersApi.mockResolvedValue({ items: [], total: 0 });
+    apiMocks.listMembers.mockResolvedValue([]);
 
     render(<StrictMode><DepartmentPage /></StrictMode>);
     fireEvent.click(await screen.findByRole('button', { name: '新增下级' }));
@@ -208,6 +210,11 @@ describe('DepartmentPage edit drawer', () => {
       const parentSelect = document.getElementById('parentId')?.closest('.ant-select');
       expect(parentSelect?.textContent).toContain('总公司');
     });
+    // Regression: prefilling parentId triggers the leader option loader.
+    // It must read the tenant-scoped members API, never the Platform-gated
+    // /api/system/users (which surfaced as "需要平台运营权限").
+    expect(apiMocks.listMembers).toHaveBeenCalled();
+    expect(apiMocks.listUsersApi).not.toHaveBeenCalled();
   });
 
   it('applies the department search only on query click and restores it on reset', async () => {
@@ -215,7 +222,7 @@ describe('DepartmentPage edit drawer', () => {
     const flatDepartments = departments.map((item) => ({ ...item, parentId: 0, ancestors: '0' }));
     apiMocks.listResourceApi.mockResolvedValue(flatDepartments);
     apiMocks.listDepartmentsApi.mockResolvedValue(departments);
-    apiMocks.listUsersApi.mockResolvedValue({ items: [], total: 0 });
+    apiMocks.listMembers.mockResolvedValue([]);
 
     const { container } = render(<StrictMode><DepartmentPage /></StrictMode>);
     const rows = () => container.querySelectorAll('.ant-table-tbody tr.ant-table-row');

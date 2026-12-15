@@ -97,6 +97,15 @@
   font-size: 12px;
   line-height: 1.5;
 }
+.switch-setting-tip {
+  display: inline-flex;
+  align-items: center;
+  color: color-mix(in srgb, currentColor 45%, transparent);
+  cursor: help;
+}
+.switch-setting-tip:hover {
+  color: color-mix(in srgb, currentColor 70%, transparent);
+}
 .form-switch-setting-item.ant-form-item {
   margin-bottom: 16px;
 }
@@ -751,6 +760,11 @@
 }
 .list-tag-cell-end {
   justify-content: flex-end;
+}
+/* 详情页等可增高单元格：全部标签换行展开，不折叠 +N、不裁剪。 */
+.list-tag-cell-expand {
+  flex-wrap: wrap !important;
+  overflow: visible;
 }
 .list-tag-overflow {
   cursor: default;

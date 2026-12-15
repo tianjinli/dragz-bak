@@ -1656,6 +1656,12 @@ CREATE TABLE IF NOT EXISTS sys_mail_log (
 -- name: NewPluginRepositoryAlterSysMailLog
 ALTER TABLE sys_mail_log ADD COLUMN IF NOT EXISTS content TEXT NOT NULL DEFAULT ''
 
+-- name: NewPluginRepositoryAlterSysMailLog4
+ALTER TABLE sys_mail_log ADD COLUMN IF NOT EXISTS mail_config_id BIGINT NOT NULL DEFAULT 0
+
+-- name: NewPluginRepositoryAlterSysMailLog5
+ALTER TABLE sys_mail_log ADD COLUMN IF NOT EXISTS sent_at TIMESTAMPTZ NULL
+
 -- name: NewPluginRepositoryCreateIdxMailLogTenantCreated
 CREATE INDEX IF NOT EXISTS idx_mail_log_tenant_created
   ON sys_mail_log (tenant_id, created_at DESC, id DESC)
@@ -3364,3 +3370,9 @@ END $$
 
 -- name: UninstallPluginDropTable
 DROP TABLE IF EXISTS "%s"
+
+-- name: DeleteRetiredMailSmtpConfigs
+-- mail.smtp.* moved to sys_mail_config (2026-12-16). Bootstrap still seeds the
+-- old catalogue rows on legacy databases; retire them on every boot so the
+-- entity stays the single source of truth.
+DELETE FROM sys_config WHERE config_key LIKE 'mail.smtp.%'

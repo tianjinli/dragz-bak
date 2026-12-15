@@ -298,7 +298,7 @@ CREATE TABLE sys_storage_config (
   max_file_size BIGINT NOT NULL DEFAULT 104857600,
   allowed_extensions TEXT NULL,
   is_default BOOLEAN NOT NULL DEFAULT FALSE,
-  path_style BOOLEAN NOT NULL DEFAULT FALSE,
+  path_style BOOLEAN NOT NULL DEFAULT TRUE,
 
   enabled BOOLEAN NOT NULL DEFAULT TRUE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -307,6 +307,29 @@ CREATE TABLE sys_storage_config (
   updated_by BIGINT NOT NULL DEFAULT 0,
   deleted_at TIMESTAMPTZ NULL,
   PRIMARY KEY (id)
+);
+
+CREATE TABLE sys_mail_config (
+  id BIGSERIAL,
+  name VARCHAR(128) NOT NULL,
+  smtp_host VARCHAR(255) NOT NULL DEFAULT '',
+  smtp_port INT NOT NULL DEFAULT 465,
+  encryption VARCHAR(16) NOT NULL DEFAULT 'tls',
+  username VARCHAR(255) NOT NULL DEFAULT '',
+  password_encrypted TEXT NOT NULL DEFAULT '',
+  sender_name VARCHAR(128) NOT NULL DEFAULT '',
+  sender_email VARCHAR(255) NOT NULL DEFAULT '',
+  test_to VARCHAR(255) NOT NULL DEFAULT '',
+  is_default BOOLEAN NOT NULL DEFAULT FALSE,
+  enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by BIGINT NOT NULL DEFAULT 0,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by BIGINT NOT NULL DEFAULT 0,
+  deleted_at TIMESTAMPTZ NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT ck_mail_config_encryption CHECK (encryption IN ('tls', 'starttls')),
+  CONSTRAINT ck_mail_config_default_enabled CHECK (NOT is_default OR enabled)
 );
 
 CREATE TABLE sys_file (
@@ -498,6 +521,10 @@ CREATE TABLE sys_config_log (
 CREATE TABLE sys_mail_log (
   id BIGSERIAL PRIMARY KEY,
   tenant_id BIGINT NOT NULL DEFAULT 0,
+  -- sys_mail_config row used for the attempt; 0 = legacy row or no persisted
+  -- account (unconfigured skip, throwaway form-based test). No FK: the audit
+  -- trail outlives the account; the list page resolves the name via LEFT JOIN.
+  mail_config_id BIGINT NOT NULL DEFAULT 0,
   -- invite | test
   source VARCHAR(32) NOT NULL DEFAULT '',
   recipient VARCHAR(255) NOT NULL DEFAULT '',
@@ -508,6 +535,8 @@ CREATE TABLE sys_mail_log (
   status VARCHAR(16) NOT NULL
     CHECK (status IN ('sent', 'failed', 'skipped')),
   error VARCHAR(1000) NOT NULL DEFAULT '',
+  -- when the send attempt started (099); NULL for legacy rows
+  sent_at TIMESTAMPTZ NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -632,6 +661,11 @@ CREATE INDEX idx_tenant_config_tenant ON sys_tenant_config (tenant_id);
 CREATE INDEX idx_auth_provider_type ON sys_auth_provider (provider_type);
 
 CREATE INDEX idx_storage_default ON sys_storage_config (is_default, enabled);
+
+CREATE UNIQUE INDEX uk_mail_config_default
+  ON sys_mail_config ((is_default)) WHERE is_default AND deleted_at IS NULL;
+
+CREATE INDEX idx_mail_config_deleted ON sys_mail_config (deleted_at);
 
 CREATE INDEX idx_file_uploader ON sys_file (uploader_id);
 

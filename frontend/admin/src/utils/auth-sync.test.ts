@@ -1,11 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { storageKey } from '@/stores/storage';
-import { acquireAccessToken } from './auth-sync';
+import { acquireAccessToken, isFreshAccessToken } from './auth-sync';
 
 const LOCK_KEY = storageKey('refresh-lock');
 
 function writeLock(id: string, at: number) {
   localStorage.setItem(LOCK_KEY, JSON.stringify({ id, at }));
+}
+
+/** Minimal HS256-shaped token with an arbitrary `exp` (seconds). */
+function jwtWithExp(expSeconds: number): string {
+  const payload = btoa(JSON.stringify({ exp: expSeconds }));
+  return `header.${payload.replace(/=+$/, '')}.sig`;
 }
 
 describe('acquireAccessToken', () => {
@@ -42,5 +48,27 @@ describe('acquireAccessToken', () => {
 
     expect(acquired.token).toBe('fresh-token');
     expect(acquired.fromPeer).toBe(false);
+  });
+});
+
+describe('isFreshAccessToken', () => {
+  const now = Math.floor(Date.now() / 1000);
+
+  it('accepts a token whose exp is comfortably in the future', () => {
+    expect(isFreshAccessToken(jwtWithExp(now + 600))).toBe(true);
+  });
+
+  it('rejects expired tokens and ones about to expire', () => {
+    expect(isFreshAccessToken(jwtWithExp(now - 10))).toBe(false);
+    expect(isFreshAccessToken(jwtWithExp(now + 2))).toBe(false); // within the 5s skew
+  });
+
+  it('rejects missing or malformed tokens', () => {
+    expect(isFreshAccessToken(null)).toBe(false);
+    expect(isFreshAccessToken(undefined)).toBe(false);
+    expect(isFreshAccessToken('not-a-jwt')).toBe(false);
+    // A broken payload (the middle segment) cannot be parsed.
+    const [head, , sig] = jwtWithExp(now + 600).split('.');
+    expect(isFreshAccessToken(`${head}.not-json.${sig}`)).toBe(false);
   });
 });

@@ -146,17 +146,21 @@ describe('LoginLogPage', () => {
     fireEvent.change(screen.getByPlaceholderText('IP 地址'), { target: { value: '10.' } });
 
     const resultCombobox = screen.getByRole('combobox', { name: '结果' });
+    const resultSelect = resultCombobox.closest('.ant-select') as HTMLElement;
     // The range picker mirrors the field label into both placeholders; the label
     // is 登录时间段 (it was 登录时间 before the wording was made explicit).
     const dateInputs = screen.getAllByPlaceholderText('登录时间段');
     expect(dateInputs).toHaveLength(2);
     const startDate = dateInputs[0];
-    expect(screen.getByText('结果', { selector: '.ant-select-placeholder' })).toBeInTheDocument();
+    // DataTablePage derives select placeholders via allFieldPlaceholder("结果"),
+    // and antd v6 names the node .ant-select-selection-placeholder.
+    expect(resultSelect.querySelector('[class*="placeholder"]')).toHaveTextContent(
+      '全部结果',
+    );
     expect(
       resultCombobox.compareDocumentPosition(startDate) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
 
-    const resultSelect = resultCombobox.closest('.ant-select');
     fireEvent.mouseDown(resultCombobox);
     const failedOption = await screen.findByText('失败', {
       selector: '.ant-select-item-option-content',

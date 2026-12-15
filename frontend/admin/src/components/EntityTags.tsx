@@ -51,14 +51,18 @@ function EntityTag({ item }: { item: TagItem }) {
  *
  * A fixed-height cell (table row, profile fact) cannot wrap, so it shows as many
  * tags as fit plus `+N`; the tooltip still lists every hidden name and state, so
- * a `+N` never hides which entity it stands for (spec §4.2).
+ * a `+N` never hides which entity it stands for (spec §4.2). Cells that can grow
+ * (e.g. a detail panel) pass `expand` to show every tag wrapped, with no `+N`.
  */
 export function EntityTags({
   align = "start",
+  expand = false,
   items,
 }: {
   /** `start` for table cells, `end` for the right-aligned profile facts. */
   align?: "start" | "end";
+  /** Show all tags on wrapped lines instead of collapsing into `+N`. */
+  expand?: boolean;
   items?: EntityTagRef[];
 }) {
   const { t } = useTranslation();
@@ -72,21 +76,25 @@ export function EntityTags({
   );
 
   if (!tags.length) return <>{EMPTY_CELL}</>;
-  const shownCount = Math.min(visibleCount, tags.length);
-  const hiddenTags = tags.slice(shownCount);
+  const shownCount = expand ? tags.length : Math.min(visibleCount, tags.length);
+  const hiddenTags = expand ? [] : tags.slice(shownCount);
   return (
     <span
-      className={`list-tag-cell list-tag-cell-${align}`}
+      className={`list-tag-cell list-tag-cell-${align}${
+        expand ? " list-tag-cell-expand" : ""
+      }`}
       ref={containerRef}
     >
-      <span aria-hidden className="list-tag-measure" ref={measureRef}>
-        {tags.map((item) => (
-          <EntityTag key={item.key} item={item} />
-        ))}
-        {tags.slice(0, -1).map((_, index) => (
-          <Tag key={`overflow-${index}`}>+{tags.length - index - 1}</Tag>
-        ))}
-      </span>
+      {!expand && (
+        <span aria-hidden className="list-tag-measure" ref={measureRef}>
+          {tags.map((item) => (
+            <EntityTag key={item.key} item={item} />
+          ))}
+          {tags.slice(0, -1).map((_, index) => (
+            <Tag key={`overflow-${index}`}>+{tags.length - index - 1}</Tag>
+          ))}
+        </span>
+      )}
       {tags.slice(0, shownCount).map((item) => (
         <EntityTag key={item.key} item={item} />
       ))}

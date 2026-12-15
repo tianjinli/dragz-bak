@@ -65,3 +65,24 @@ func TestConfigValueErrorKey(t *testing.T) {
 		})
 	}
 }
+
+func TestStorageBytesToLimitMb(t *testing.T) {
+	const mib = 1 << 20
+	tests := []struct {
+		name  string
+		bytes uint64
+		want  int
+	}{
+		{name: "unset means no ceiling", bytes: 0, want: 0},
+		{name: "whole MiB", bytes: 100 * mib, want: 100},
+		{name: "rounds up so the hint never understates", bytes: 20*mib + 1, want: 21},
+		{name: "one byte", bytes: 1, want: 1},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := storageBytesToLimitMb(test.bytes); got != test.want {
+				t.Fatalf("storageBytesToLimitMb(%d) = %d, want %d", test.bytes, got, test.want)
+			}
+		})
+	}
+}

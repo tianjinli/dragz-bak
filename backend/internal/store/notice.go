@@ -164,7 +164,14 @@ func (r *AuthRepository) ValidateNoticeTargets(ctx context.Context, targetType s
 		return nil
 	}
 	var valid int
-	if err := r.db.QueryRowContext(ctx, query, tenantFilter(ctx), pq.Array(ids)).Scan(&valid); err != nil {
+	// Go through DBTX so the check runs on the request transaction, where
+	// app.tenant_id / app.rls_bypass are set. r.db.QueryRowContext would grab a
+	// bare pooled connection with no tenant session; under FORCE RLS the
+	// department/role tables then return zero rows and every valid audience is
+	// rejected as missing or foreign (the "所选发布对象..." error on save and
+	// publish). The explicit tenant predicate in the SQL stays as defence in
+	// depth, matching the picker's own query.
+	if err := DBTX(ctx, r.db).QueryRowContext(ctx, query, tenantFilter(ctx), pq.Array(ids)).Scan(&valid); err != nil {
 		return err
 	}
 	if valid != len(ids) {

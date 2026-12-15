@@ -31,7 +31,6 @@ export const AuthProviderPage = () => {
           key: "clientSecret",
           label: t("system.settings.authProvider.clientSecret"),
           type: "password",
-          extra: t("system.settings.common.keepUnchanged"),
         },
         {
           key: "authorizeUrl",

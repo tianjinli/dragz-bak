@@ -241,6 +241,9 @@ describe('JobPage', () => {
     // Output column: empty value shows an em dash placeholder.
     expect(screen.getByTestId('log-cell-1-7')).toHaveTextContent('—');
     expect(screen.getByTestId('log-cell-0-7')).toHaveTextContent('affected 3 records');
+    expect(
+      screen.getByTestId('log-cell-0-7').querySelector('.table-panel-ellipsis-tip'),
+    ).toHaveTextContent('affected 3 records');
   });
 
   it('keeps only execution status and time range filters on the log page', async () => {

@@ -42,6 +42,12 @@ var (
 	ErrCannotDisableDefault = errors.New("cannot disable default storage")
 	// ErrDefaultStorageDisabled means a disabled storage cannot be promoted to default.
 	ErrDefaultStorageDisabled = errors.New("cannot set disabled storage as default")
+	// ErrDefaultMailConfig means the default SMTP account cannot be deleted or
+	// disabled: invitations would stop without a replacement sender.
+	ErrDefaultMailConfig = errors.New("default mail config cannot be removed")
+	// ErrDefaultMailDisabled means a disabled SMTP account cannot be promoted
+	// to default; ConfigMailer only reads an enabled default.
+	ErrDefaultMailDisabled = errors.New("cannot set disabled mail config as default")
 	// ErrFileInUse means the file still has business references and cannot be recycled.
 	ErrFileInUse = errors.New("file still referenced")
 	// ErrUserProtected means the user is missing or is the built-in administrator.

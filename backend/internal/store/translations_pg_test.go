@@ -281,7 +281,7 @@ func TestListEntityTranslationsFiltersByNamespace(t *testing.T) {
 	}
 	// The hidden code is still offered for re-adding, but without its old
 	// Chinese text: a fresh add must not inherit the pre-delete wording.
-	candidates, err := repo.UntranslatedEntities(ctx, "en", "menu.system")
+	candidates, err := repo.UntranslatedEntities(ctx, "en", "menu.system", "")
 	if err != nil {
 		t.Fatalf("candidates after hide: %v", err)
 	}

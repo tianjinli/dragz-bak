@@ -8,8 +8,8 @@
 // from the database inside this package.
 //
 // Callers:
-//   - internal/app wires a ConfigMailer that reads the deployment's mail.*
-//     sys_config keys and delegates here (available even with every plugin
+//   - internal/app wires a ConfigMailer that reads the default enabled
+//     sys_mail_config row and delegates here (available even with every plugin
 //     disabled).
 package mailer
 
@@ -54,6 +54,12 @@ var (
 	// settings (feature off or required keys empty). Callers treat it as
 	// "delivery skipped", never as a message failure.
 	ErrUnconfigured = errors.New("mailer: no mail configuration")
+
+	// Kept as vars so tests can shrink them; production bounds every SMTP
+	// attempt below the admin-api HTTP timeout (10s) so a black-holed server
+	// returns a normal 502 JSON error instead of go-zero's bare 503.
+	dialTimeout         = 5 * time.Second
+	conversationTimeout = 8 * time.Second
 )
 
 // Config is one SMTP account. Secrets travel in memory only; persistence and
@@ -213,18 +219,21 @@ func Send(ctx context.Context, cfg Config, msg Message) error {
 func deliver(cfg Config, from, to string, payload []byte) error {
 	addr := net.JoinHostPort(strings.TrimSpace(cfg.Host), strconv.Itoa(cfg.Port))
 	// Deadline bounds a hung server even when the caller passed context.Background.
-	deadline := time.Now().Add(30 * time.Second)
+	// Dialer.Deadline also covers the TLS handshake — tls.Dial alone has no
+	// timeout and can stall a request until the reverse proxy returns 503.
+	deadline := time.Now().Add(conversationTimeout)
+	dialer := &net.Dialer{Timeout: dialTimeout, Deadline: deadline}
 
 	switch cfg.encryption() {
 	case EncryptionTLS:
-		conn, err := tls.Dial("tcp", addr, &tls.Config{ServerName: strings.TrimSpace(cfg.Host)})
+		conn, err := tls.DialWithDialer(dialer, "tcp", addr, &tls.Config{ServerName: strings.TrimSpace(cfg.Host)})
 		if err != nil {
 			return fmt.Errorf("mailer: dial %s: %w", addr, err)
 		}
 		_ = conn.SetDeadline(deadline)
 		return converse(conn, cfg, from, to, payload)
 	default:
-		conn, err := net.DialTimeout("tcp", addr, 15*time.Second)
+		conn, err := dialer.Dial("tcp", addr)
 		if err != nil {
 			return fmt.Errorf("mailer: dial %s: %w", addr, err)
 		}

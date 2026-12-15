@@ -10,7 +10,6 @@ import {
 import {
   Copy,
   Download,
-  Eye,
   ListTree,
   Trash2,
   Upload as UploadIcon,
@@ -20,6 +19,7 @@ import {
   deleteFileApi,
   downloadFileApi,
   getFileDetailApi,
+  getUploadLimitApi,
   listFilesApi,
   storageFileContentUrl,
   toAbsoluteHttpUrl,
@@ -29,15 +29,20 @@ import {
   DataTablePage,
   type DataTableQuery,
 } from "@/components/DataTablePage";
+import { FilePreviewCell } from "@/components/FilePreviewCell";
 import { FilePreviewOverlay } from "@/components/FilePreviewOverlay";
 import { FileUploadModal } from "@/components/FileUploadModal";
 import { displayText } from "@/utils/display";
+import { fileTypeLabel } from "@/utils/file-type";
 import { formatFileSize } from "@/utils/format-file-size";
 
 export function FilePage() {
   const { t } = useTranslation();
   const [reloadKey, setReloadKey] = useState(0);
   const [uploadOpen, setUploadOpen] = useState(false);
+  // Effective ceiling from the server; the modal falls back to a default while
+  // this is undefined (fetch pending or failed).
+  const [uploadLimitMb, setUploadLimitMb] = useState<number | undefined>();
   const [previewFile, setPreviewFile] = useState<ResourceRecord | null>(null);
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
   const load = useCallback(
@@ -79,6 +84,15 @@ export function FilePage() {
   };
   const columns = [
     {
+      title: t("common.preview"),
+      dataIndex: "preview",
+      width: 72,
+      ellipsis: false,
+      render: (_value: unknown, row: ResourceRecord) => (
+        <FilePreviewCell row={row} onPreview={setPreviewFile} />
+      ),
+    },
+    {
       title: t("system.content.fileName"),
       dataIndex: "originalName",
       width: 400,
@@ -90,7 +104,15 @@ export function FilePage() {
       dataIndex: "size",
       render: (value: unknown) => formatFileSize(value),
     },
-    { title: t("common.type"), dataIndex: "mimeType" },
+    {
+      title: t("common.type"),
+      dataIndex: "mimeType",
+      render: (_value: unknown, row: ResourceRecord) => {
+        const label = fileTypeLabel(row, t);
+        const rawMime = String(row.mimeType ?? "").trim();
+        return rawMime ? <Tooltip title={rawMime}>{label}</Tooltip> : label;
+      },
+    },
     { title: t("system.content.storageLocation"), dataIndex: "storageName" },
     { title: t("system.content.uploader"), dataIndex: "uploaderName" },
     // UploadedAt is the real ingest time; createdAt is only the metadata row's
@@ -105,11 +127,6 @@ export function FilePage() {
     },
   ];
   const actions = [
-    {
-      icon: <Eye size={16} />,
-      label: t("common.preview"),
-      onClick: (row: ResourceRecord) => setPreviewFile(row),
-    },
     {
       icon: <Copy size={16} />,
       label: t("system.content.copyLink"),
@@ -186,11 +203,21 @@ export function FilePage() {
             title={t("system.content.uploadFile")}
             type="primary"
             icon={<UploadIcon size={16} />}
-            onClick={() => setUploadOpen(true)}
+            onClick={() => {
+              // Fetch the live limit on open so the hint always matches the
+              // size the server will actually accept after config changes.
+              void getUploadLimitApi()
+                .then((result) => setUploadLimitMb(result.maxFileSizeMb))
+                .catch(() => {
+                  /* keep the modal's default on failure */
+                });
+              setUploadOpen(true);
+            }}
           />
         }
       />
       <FileUploadModal
+        maxFileSizeMb={uploadLimitMb}
         open={uploadOpen}
         onClose={() => setUploadOpen(false)}
         onFinished={reload}

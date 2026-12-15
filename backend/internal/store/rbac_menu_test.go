@@ -151,70 +151,7 @@ func TestDeleteMenuStillRefusesSyncOwnedButton(t *testing.T) {
 	}
 }
 
-func TestPinDirectoryPageMenuCodeKeepsStoredCode(t *testing.T) {
-	db, mock, err := sqlmock.New()
-	if err != nil {
-		t.Fatalf("sqlmock: %v", err)
-	}
-	mock.ExpectClose()
-	mock.MatchExpectationsInOrder(false)
-	mock.ExpectQuery("SELECT parent_id, type, code, method, path, plugin_id, enabled, managed").
-		WithArgs(int64(4)).
-		WillReturnRows(sqlmock.NewRows([]string{
-			"parent_id", "type", "code", "method", "path", "plugin_id", "enabled", "managed",
-		}).AddRow(int64(0), "page", "dashboard", "", "", "", true, false))
-
-	repo := NewAuthRepository(&DB{DB: db})
-	got, err := repo.PinDirectoryPageMenuCode(context.Background(), 4, SaveMenuInput{
-		Type: "page", Code: "analytics", Name: "工作台", RoutePath: "/analytics",
-	})
-	if err != nil {
-		t.Fatalf("PinDirectoryPageMenuCode: %v", err)
-	}
-	if got.Code != "dashboard" {
-		t.Fatalf("code = %q, want dashboard", got.Code)
-	}
-	if err := db.Close(); err != nil {
-		t.Fatalf("close db: %v", err)
-	}
-	if err := mock.ExpectationsWereMet(); err != nil {
-		t.Fatalf("sql expectations: %v", err)
-	}
-}
-
-func TestPinDirectoryPageMenuCodeLeavesButtonUnchanged(t *testing.T) {
-	db, mock, err := sqlmock.New()
-	if err != nil {
-		t.Fatalf("sqlmock: %v", err)
-	}
-	mock.ExpectClose()
-	mock.MatchExpectationsInOrder(false)
-	mock.ExpectQuery("SELECT parent_id, type, code, method, path, plugin_id, enabled, managed").
-		WithArgs(int64(5)).
-		WillReturnRows(sqlmock.NewRows([]string{
-			"parent_id", "type", "code", "method", "path", "plugin_id", "enabled", "managed",
-		}).AddRow(int64(2), "button", "system:user:export", "GET", "/api/system/users/export", "", true, false))
-
-	repo := NewAuthRepository(&DB{DB: db})
-	want := SaveMenuInput{
-		Type: "button", Code: "system:user:rename", Name: "导出", Sort: 2,
-	}
-	got, err := repo.PinDirectoryPageMenuCode(context.Background(), 5, want)
-	if err != nil {
-		t.Fatalf("PinDirectoryPageMenuCode: %v", err)
-	}
-	if got.Code != want.Code {
-		t.Fatalf("code = %q, want %q", got.Code, want.Code)
-	}
-	if err := db.Close(); err != nil {
-		t.Fatalf("close db: %v", err)
-	}
-	if err := mock.ExpectationsWereMet(); err != nil {
-		t.Fatalf("sql expectations: %v", err)
-	}
-}
-
-func TestUpdateMenuKeepsDirectoryPageCode(t *testing.T) {
+func TestUpdateMenuSyncsDirectoryPageCodeToRoutePath(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatalf("sqlmock: %v", err)
@@ -227,11 +164,6 @@ func TestUpdateMenuKeepsDirectoryPageCode(t *testing.T) {
 	mock.ExpectQuery("SELECT type FROM sys_menu").
 		WithArgs(int64(4)).
 		WillReturnRows(sqlmock.NewRows([]string{"type"}).AddRow("page"))
-	mock.ExpectQuery("SELECT parent_id, type, code, method, path, plugin_id, enabled, managed").
-		WithArgs(int64(4)).
-		WillReturnRows(sqlmock.NewRows([]string{
-			"parent_id", "type", "code", "method", "path", "plugin_id", "enabled", "managed",
-		}).AddRow(int64(0), "page", "dashboard", "", "", "", true, false))
 	mock.ExpectQuery("SELECT menu_parent_is_descendant").
 		WithArgs(uint64(4), uint64(0)).
 		WillReturnRows(sqlmock.NewRows([]string{"menu_parent_is_descendant"}).AddRow(false))
@@ -243,7 +175,7 @@ func TestUpdateMenuKeepsDirectoryPageCode(t *testing.T) {
 		WithArgs("false").
 		WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectExec("UPDATE sys_menu SET parent_id").
-		WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), "dashboard",
+		WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), "analytics_renamed",
 			"/analytics/renamed", sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 			sqlmock.AnyArg(), int64(4), sqlmock.AnyArg()).

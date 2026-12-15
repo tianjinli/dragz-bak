@@ -35,7 +35,7 @@ export function validateConfigFieldValue(
   if (!required) return undefined;
 
   if (isSecret) {
-    // Empty or masked values mean "keep encrypted server-side" on save.
+    // Secrets are optional. An empty string is a real value and clears the secret.
     return undefined;
   }
 

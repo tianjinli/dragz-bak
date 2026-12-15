@@ -16,7 +16,9 @@ const apiMocks = vi.hoisted(() => ({
 vi.mock('@/api/system', () => ({
   deleteFileApi: apiMocks.deleteFileApi,
   downloadFileApi: apiMocks.downloadFileApi,
+  getFileContentBlobApi: vi.fn(),
   getFileDetailApi: apiMocks.getFileDetailApi,
+  getUploadLimitApi: vi.fn(async () => ({ maxFileSizeMb: 20 })),
   getMyNoticeApi: vi.fn(),
   listDepartmentsApi: vi.fn(),
   listFilesApi: apiMocks.listFilesApi,
@@ -46,21 +48,35 @@ vi.mock('@/components/DataTablePage', () => ({
   DataTablePage: ({
     title,
     loadData,
+    columns = [],
     actions = [],
     extra,
     selectionActions,
   }: {
     title: string;
     loadData: (query: { keyword: string; page: number; pageSize: number }) => unknown;
+    columns?: Array<{ dataIndex?: string; render?: (value: unknown, row: Record<string, unknown>) => React.ReactNode }>;
     actions?: Array<{ label: string; confirmName?: (row: { id: number; originalName: string }) => string; onClick: (row: { id: number; originalName: string }, reload: () => Promise<void>) => unknown }>;
     extra?: React.ReactNode;
     selectionActions?: (selection: { selectedKeys: number[]; clear: () => void }) => React.ReactNode;
   }) => {
     void loadData({ keyword: '', page: 1, pageSize: 20, filters: {} } as never);
-    const row = { id: 9, originalName: 'photo.png' };
+    const row = {
+      id: 9,
+      originalName: 'photo.png',
+      extension: 'png',
+      mimeType: 'image/png',
+      accessType: 'public',
+    };
+    const nameColumn = columns.find((column) => column.dataIndex === 'originalName');
+    const previewColumn = columns.find((column) => column.dataIndex === 'preview');
+    const typeColumn = columns.find((column) => column.dataIndex === 'mimeType');
     return (
-      <div>
+      <div data-columns={columns.map((column) => column.dataIndex ?? '').join(',')}>
         <h1>{title}</h1>
+        <div data-testid="preview-cell">{previewColumn?.render?.(row.id, row)}</div>
+        <div data-testid="file-name-cell">{nameColumn?.render?.(row.originalName, row)}</div>
+        <div data-testid="type-cell">{typeColumn?.render?.(row.mimeType, row)}</div>
         <div>{selectionActions?.({ selectedKeys: [], clear: vi.fn() })}</div>
         <div>{extra}</div>
         {actions.map((action) => (
@@ -139,6 +155,46 @@ describe('FilePage', () => {
         screen.getByText('拖拽文件到此处，或点击选择文件'),
       ).toBeInTheDocument(),
     );
+  });
+
+  it('puts the preview column first and opens the preview overlay on click', () => {
+    emptyList();
+
+    render(
+      <StrictMode>
+        <FilePage />
+      </StrictMode>,
+    );
+
+    const previewCell = screen.getByTestId('preview-cell');
+    const img = previewCell.querySelector('img.file-thumb__img');
+    expect(img).not.toBeNull();
+    expect(img).toHaveAttribute('src', '/api/system/files/9/content');
+    expect(img).toHaveAttribute('loading', 'lazy');
+
+    const columnsHost = previewCell.parentElement!;
+    expect(columnsHost.getAttribute('data-columns')).toMatch(/^preview,originalName,/);
+
+    // 操作栏不再保留「预览」按钮，点击第一列缩略图打开同一个预览遮罩。
+    expect(screen.queryByRole('button', { name: '预览' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '复制链接' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '下载' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '删除' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '预览 photo.png' }));
+    expect(screen.getByRole('dialog', { name: '预览' })).toBeInTheDocument();
+  });
+
+  it('shows a readable file type label instead of the raw mime type', () => {
+    emptyList();
+
+    render(
+      <StrictMode>
+        <FilePage />
+      </StrictMode>,
+    );
+
+    expect(screen.getByTestId('type-cell')).toHaveTextContent('PNG 图片');
   });
 
   it('renders a disabled batch-delete button until rows are selected', () => {

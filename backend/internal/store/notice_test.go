@@ -105,19 +105,38 @@ func TestValidateNoticeTargets(t *testing.T) {
 	}
 	defer db.Close()
 	repo := NewAuthRepository(&DB{DB: db})
-	ctx := ctxkey.WithTenantID(context.Background(), 7)
+	base := ctxkey.WithTenantID(context.Background(), 7)
 
+	// The audience check must run on the request transaction: a bare pooled
+	// connection has no app.tenant_id session and FORCE RLS would report zero
+	// live rows, rejecting every valid target. DBTX(ctx, r.db) is what makes
+	// the check share the transaction's RLS session with the picker queries.
+	begin := func() (*sql.Tx, context.Context) {
+		mock.ExpectBegin()
+		mock.ExpectExec(`SELECT set_config\('app\.tenant_id'`).WithArgs("7").WillReturnResult(sqlmock.NewResult(0, 0))
+		mock.ExpectExec(`SELECT set_config\('app\.rls_bypass'`).WithArgs("false").WillReturnResult(sqlmock.NewResult(0, 0))
+		tx, err := repo.db.BeginTx(base, nil)
+		if err != nil {
+			t.Fatalf("BeginTx: %v", err)
+		}
+		return tx.Tx, ctxkey.WithTx(base, tx.Tx)
+	}
+
+	tx, ctx := begin()
 	mock.ExpectQuery(`SELECT COUNT\(\*\)[\s\S]*FROM sys_department`).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(2))
 	if err := repo.ValidateNoticeTargets(ctx, "department", []uint64{3, 4, 3}); err != nil {
 		t.Fatalf("all live targets should pass: %v", err)
 	}
+	_ = tx.Commit()
 
+	tx, ctx = begin()
 	mock.ExpectQuery(`SELECT COUNT\(\*\)[\s\S]*FROM sys_department`).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 	if err := repo.ValidateNoticeTargets(ctx, "department", []uint64{3, 4}); !errors.Is(err, ErrNoticeTargetInvalid) {
 		t.Fatalf("disabled/foreign target should fail, got %v", err)
 	}
+	_ = tx.Rollback()
 
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Fatalf("sql expectations: %v", err)

@@ -27,6 +27,11 @@ func (l *UserLogic) UserDetail(ctx context.Context, userID uint64) (store.UserDe
 	return l.svcCtx.Auth.UserDetail(ctx, userID)
 }
 
+// ListUserTenants returns every tenant membership row of one account.
+func (l *UserLogic) ListUserTenants(ctx context.Context, userID uint64) ([]store.UserTenant, error) {
+	return l.svcCtx.Auth.ListUserTenants(ctx, userID)
+}
+
 // CreateUser adds an account.
 func (l *UserLogic) CreateUser(ctx context.Context, input store.SaveUserInput) (uint64, error) {
 	return l.svcCtx.Auth.CreateUser(ctx, input)

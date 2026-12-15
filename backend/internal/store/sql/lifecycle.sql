@@ -113,15 +113,17 @@ SELECT EXISTS (
 
 -- name: ListInvitesDeleteSysTenantInvite
 DELETE FROM sys_tenant_invite
-WHERE tenant_id = $1
+WHERE ($1 = 0 OR tenant_id = $1)
   AND created_at < NOW() - INTERVAL '90 days'
   AND status IN ('expired', 'revoked', 'accepted')
 
 -- name: ListInvitesSelectSysTenantInvite
 SELECT COUNT(*) FROM sys_tenant_invite i
-WHERE i.tenant_id = $1
+LEFT JOIN sys_user u ON u.id = i.invited_by AND u.deleted_at IS NULL
+WHERE ($1 = 0 OR i.tenant_id = $1)
   AND ($2 = '' OR i.status = $2)
-  AND ($3 = '' OR i.email ILIKE '%' || $3 || '%')
+  AND ($3 = '' OR i.email ILIKE '%' || $3 || '%'
+       OR COALESCE(NULLIF(u.nickname, ''), u.username, '') ILIKE '%' || $3 || '%')
 
 -- name: ListInvitesSelectSysRole
 SELECT i.id, i.tenant_id, i.email, COALESCE(i.invited_user_id, 0), i.role_ids, i.department_id, i.position_ids, i.is_tenant_admin,
@@ -132,11 +134,16 @@ SELECT i.id, i.tenant_id, i.email, COALESCE(i.invited_user_id, 0), i.role_ids, i
        COALESCE((SELECT d.name FROM sys_department d
                  WHERE d.id = i.department_id AND d.tenant_id = i.tenant_id AND d.deleted_at IS NULL LIMIT 1), '') AS department_name,
        COALESCE((SELECT string_agg(p.name, ',' ORDER BY p.code) FROM sys_position p
-                 WHERE p.id = ANY(i.position_ids) AND p.tenant_id = i.tenant_id AND p.deleted_at IS NULL), '') AS position_names
+                 WHERE p.id = ANY(i.position_ids) AND p.tenant_id = i.tenant_id AND p.deleted_at IS NULL), '') AS position_names,
+       COALESCE(NULLIF(u.nickname, ''), u.username, '') AS inviter_name,
+       COALESCE(t.name, '') AS tenant_name
 FROM sys_tenant_invite i
-WHERE i.tenant_id = $1
+LEFT JOIN sys_user u ON u.id = i.invited_by AND u.deleted_at IS NULL
+LEFT JOIN sys_tenant t ON t.id = i.tenant_id
+WHERE ($1 = 0 OR i.tenant_id = $1)
   AND ($2 = '' OR i.status = $2)
-  AND ($3 = '' OR i.email ILIKE '%' || $3 || '%')
+  AND ($3 = '' OR i.email ILIKE '%' || $3 || '%'
+       OR COALESCE(NULLIF(u.nickname, ''), u.username, '') ILIKE '%' || $3 || '%')
 ORDER BY i.id DESC
 LIMIT $4 OFFSET $5
 

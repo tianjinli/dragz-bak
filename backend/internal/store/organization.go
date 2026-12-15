@@ -174,7 +174,11 @@ func (r *AuthRepository) UpdateDepartment(ctx context.Context, departmentID uint
 		return err
 	}
 	var oldLeader sql.NullInt64
-	if err := r.db.QueryRowContext(ctx, sqlQuery("UpdateDepartmentSelectSysDepartment"), int64(departmentID)).Scan(&oldLeader); err != nil {
+	// Read the current leader through the request transaction, not a bare pooled
+	// connection: sys_department is FORCE RLS, so a pool connection without the
+	// app.tenant_id session fails closed and this query returns no rows — which
+	// used to surface as a bogus "department not found" on every edit.
+	if err := DBTX(ctx, r.db).QueryRowContext(ctx, sqlQuery("UpdateDepartmentSelectSysDepartment"), int64(departmentID)).Scan(&oldLeader); err != nil {
 		return err
 	}
 	preserveLeader := oldLeader.Valid && input.LeaderUserID != nil &&

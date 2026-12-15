@@ -471,6 +471,10 @@ var bootstrapStatements = []string{
 	// platform send would then fail instead of recording the row.
 	sqlQuery("NewPluginRepositoryCreateSysMailLog"),
 	sqlQuery("NewPluginRepositoryAlterSysMailLog"),
+	// Mail logs reference the sys_mail_config account that sent them (098).
+	sqlQuery("NewPluginRepositoryAlterSysMailLog4"),
+	// Send-attempt start time (099), distinct from the row-write created_at.
+	sqlQuery("NewPluginRepositoryAlterSysMailLog5"),
 	sqlQuery("NewPluginRepositoryCreateIdxMailLogTenantCreated"),
 	sqlQuery("NewPluginRepositoryCreateIdxMailLogCreated"),
 	sqlQuery("NewPluginRepositoryAlterSysMailLog2"),
@@ -796,6 +800,9 @@ var retiredModuleStatements = []string{
 	sqlQuery("NewPluginRepositoryWithSysMenu2"),
 	sqlQuery("NewPluginRepositoryWithSysMenu3"),
 	sqlQuery("NewPluginRepositoryDeleteSysTranslation5"),
+	// 参数化邮件配置 (removed 2026-12-16). SMTP account fields now live in
+	// sys_mail_config; bootstrap still seeds mail.smtp.* rows on every boot.
+	sqlQuery("DeleteRetiredMailSmtpConfigs"),
 }
 
 // seedStatements are idempotent DML. They run after bootstrap, under the same

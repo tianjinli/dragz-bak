@@ -144,6 +144,15 @@ func Routes() []plugin.Route {
 		{Method: http.MethodDelete, Path: "/api/system/storage-configs/:id", Platform: true, Permission: "system:config:storage", Handler: deleteStorageConfigHandler},
 		{Method: http.MethodPost, Path: "/api/system/storage-configs/:id/test", Platform: true, Permission: "system:config:storage", AuditAction: "execute", Handler: testStorageConfigHandler},
 
+		// ---- mail configs (entity-backed SMTP accounts) ----
+		{Method: http.MethodGet, Path: "/api/system/mail-configs", Platform: true, Permission: "system:config:mail", Handler: listMailConfigsHandler},
+		{Method: http.MethodPost, Path: "/api/system/mail-configs", Platform: true, Permission: "system:config:mail", Handler: createMailConfigHandler},
+		{Method: http.MethodPut, Path: "/api/system/mail-configs/:id", Platform: true, Permission: "system:config:mail", Handler: updateMailConfigHandler},
+		{Method: http.MethodPut, Path: "/api/system/mail-configs/:id/enabled", Platform: true, Permission: "system:config:mail", Handler: updateMailConfigStatusHandler},
+		{Method: http.MethodPut, Path: "/api/system/mail-configs/:id/default", Platform: true, Permission: "system:config:mail", Handler: setDefaultMailConfigHandler},
+		{Method: http.MethodDelete, Path: "/api/system/mail-configs/:id", Platform: true, Permission: "system:config:mail", Handler: deleteMailConfigHandler},
+		{Method: http.MethodPost, Path: "/api/system/mail-configs/:id/test", Platform: true, Permission: "system:config:mail", AuditAction: "execute", Handler: testMailConfigHandler},
+
 		// ---- dictionaries ----
 		{Method: http.MethodGet, Path: "/api/system/dictionaries", Platform: true, Permission: "system:dict:query", Handler: listDictionaryTypesHandler},
 		{Method: http.MethodPost, Path: "/api/system/dictionaries", Platform: true, AnyOf: []string{"system:dict:create", "system:dict:manage"}, Handler: createDictionaryTypeHandler},
@@ -291,6 +300,11 @@ func Routes() []plugin.Route {
 		// load without that permission. Secret values are masked by the store.
 		// Appended at the end so routes.golden stays append-only.
 		{Method: http.MethodGet, Path: "/api/system/configs/public", Handler: listPublicConfigsHandler},
+		// Login-only read of the effective upload size ceiling (MiB) from the
+		// default storage config. The upload modal renders it in the dropzone
+		// hint and applies the same value client-side; no permission code so
+		// every signed-in uploader sees the number the server enforces.
+		{Method: http.MethodGet, Path: "/api/system/upload-limit", Handler: uploadLimitHandler},
 
 		// ---- mail ----
 		// Test send from the mail settings form; reuses the config update
@@ -305,6 +319,11 @@ func Routes() []plugin.Route {
 		{Method: http.MethodGet, Path: "/api/system/tenant-configs", Permission: "system:tenantConfig:query", MenuCode: "system_tenant_config", Handler: listTenantConfigsHandler},
 		{Method: http.MethodPut, Path: "/api/system/tenant-configs/:key", Permission: "system:tenantConfig:update", MenuCode: "system_tenant_config", Handler: updateTenantConfigHandler},
 		{Method: http.MethodDelete, Path: "/api/system/tenant-configs/:key", Permission: "system:tenantConfig:update", MenuCode: "system_tenant_config", Handler: resetTenantConfigHandler},
+
+		// Platform user console: tenants an account belongs to, opened from the
+		// membership count column. Reuses system:user:query; appended at the end
+		// so routes.golden stays append-only.
+		{Method: http.MethodGet, Path: "/api/system/users/:id/tenants", Platform: true, Permission: "system:user:query", Handler: listUserTenantsHandler},
 	}
 }
 

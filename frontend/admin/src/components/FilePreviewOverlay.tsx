@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Button, Spin } from "antd";
-import { Download, FileText, X } from "lucide-react";
+import { Download, FileText, Maximize2, Minimize2, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   downloadFileApi,
@@ -73,9 +73,15 @@ export function FilePreviewOverlay({
   const [blobUrl, setBlobUrl] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [maximized, setMaximized] = useState(false);
   const name = file ? fileName(file) : "";
   // 公有直链；私有等 blob 就绪后的对象 URL。两者都空时先展示加载态。
   const mediaUrl = isPublic ? (file ? storageFileContentUrl(Number(file.id)) : "") : blobUrl;
+
+  // 换文件（或关闭后重新打开）时回到普通尺寸。
+  useEffect(() => {
+    setMaximized(false);
+  }, [file]);
 
   useEffect(() => {
     if (!file) return;
@@ -152,12 +158,15 @@ export function FilePreviewOverlay({
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
-    gap: 12,
-    maxWidth: "86vw",
-    maxHeight: "86vh",
-    minWidth: 320,
-    padding: 24,
-    borderRadius: "var(--ant-border-radius-lg, 8px)",
+    gap: maximized ? 8 : 12,
+    width: maximized ? "100vw" : undefined,
+    height: maximized ? "100vh" : undefined,
+    maxWidth: maximized ? "none" : "86vw",
+    maxHeight: maximized ? "none" : "86vh",
+    minWidth: maximized ? 0 : 320,
+    boxSizing: "border-box",
+    padding: maximized ? 16 : 24,
+    borderRadius: maximized ? 0 : "var(--ant-border-radius-lg, 8px)",
     background: "var(--ant-color-bg-elevated, #fff)",
     color: "var(--ant-color-text, #000)",
     overflow: "hidden",
@@ -195,9 +204,16 @@ export function FilePreviewOverlay({
           src={mediaUrl}
           style={{
             display: "block",
-            maxWidth: "86vw",
-            maxHeight: "86vh",
-            borderRadius: "var(--ant-border-radius-lg, 8px)",
+            maxWidth: maximized ? "100%" : "86vw",
+            maxHeight: maximized ? "calc(100vh - 80px)" : "86vh",
+            ...(maximized
+              ? {
+                  width: "100%",
+                  height: "calc(100vh - 80px)",
+                  objectFit: "contain",
+                }
+              : {}),
+            borderRadius: maximized ? 0 : "var(--ant-border-radius-lg, 8px)",
             background: "var(--ant-color-bg-elevated, #fff)",
           }}
         />
@@ -213,8 +229,15 @@ export function FilePreviewOverlay({
             controls
             src={mediaUrl}
             style={{
-              maxWidth: "86vw",
-              maxHeight: "76vh",
+              maxWidth: maximized ? "100%" : "86vw",
+              maxHeight: maximized ? "calc(100vh - 80px)" : "76vh",
+              ...(maximized && kind === "video"
+                ? {
+                    width: "100%",
+                    height: "calc(100vh - 80px)",
+                    objectFit: "contain",
+                  }
+                : {}),
               background: "var(--ant-color-bg-elevated, #000)",
             }}
           />
@@ -229,13 +252,17 @@ export function FilePreviewOverlay({
           <iframe
             title={name}
             src={mediaUrl}
-            // Same-origin PDF viewer needs its origin, but scripts stay off:
-            // if this ever renders a non-PDF body inline, it cannot reach the
-            // admin session.
-            sandbox="allow-same-origin"
+            // No sandbox here: Chrome's built-in PDF viewer is a plugin and
+            // refuses to load inside ANY sandboxed frame (even with
+            // allow-same-origin + allow-scripts), showing
+            // "此页面已被 Chrome 屏蔽". Safety comes from the content
+            // endpoints instead: they send X-Content-Type-Options: nosniff and
+            // force browser-executable mimes (html/svg/js/css/xml) into
+            // downloads via inlineUnsafeMime, so a non-PDF body can never
+            // render inline in the admin origin.
             style={{
-              width: "min(80vw, 900px)",
-              height: "76vh",
+              width: maximized ? "100%" : "min(80vw, 900px)",
+              height: maximized ? "calc(100vh - 80px)" : "76vh",
               border: "none",
               background: "var(--ant-color-bg-container, #fff)",
             }}
@@ -259,8 +286,10 @@ export function FilePreviewOverlay({
             <pre
               style={{
                 margin: 0,
-                width: "min(80vw, 800px)",
-                maxHeight: "68vh",
+                width: maximized ? "100%" : "min(80vw, 800px)",
+                maxHeight: maximized ? "calc(100vh - 120px)" : "68vh",
+                flex: maximized ? "1 1 0" : undefined,
+                minHeight: 0,
                 overflow: "auto",
                 whiteSpace: "pre-wrap",
                 wordBreak: "break-word",
@@ -300,10 +329,22 @@ export function FilePreviewOverlay({
     );
   };
 
+  const cornerButtonStyle: React.CSSProperties = {
+    position: "fixed",
+    top: 16,
+    zIndex: 1101,
+    width: 36,
+    height: 36,
+    borderRadius: "50%",
+    color: "var(--ant-color-text-light-solid, #fff)",
+    background: "rgba(0, 0, 0, 0.45)",
+  };
+
   return (
     <div
       role="dialog"
       aria-label={t("common.preview")}
+      data-maximized={maximized ? "true" : "false"}
       onClick={onClose}
       style={{
         position: "fixed",
@@ -316,22 +357,33 @@ export function FilePreviewOverlay({
       }}
     >
       <Button
+        aria-label={maximized ? t("common.restore") : t("common.maximize")}
+        title={maximized ? t("common.restore") : t("common.maximize")}
+        icon={maximized ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
+        type="text"
+        onClick={(event) => {
+          event.stopPropagation();
+          setMaximized((value) => !value);
+        }}
+        style={{ ...cornerButtonStyle, right: 60 }}
+      />
+      <Button
         aria-label={t("common.close")}
+        title={t("common.close")}
         icon={<X size={20} />}
         type="text"
         onClick={(event) => {
           event.stopPropagation();
           onClose();
         }}
-        style={{
-          position: "fixed",
-          top: 16,
-          right: 16,
-          zIndex: 1101,
-          color: "var(--ant-color-text-light-solid, #fff)",
-        }}
+        style={{ ...cornerButtonStyle, right: 16 }}
       />
-      <div onClick={(event) => event.stopPropagation()}>{body()}</div>
+      <div
+        data-maximized={maximized ? "true" : "false"}
+        onClick={(event) => event.stopPropagation()}
+      >
+        {body()}
+      </div>
     </div>
   );
 }

@@ -230,3 +230,69 @@ WHERE s.id = $1 AND s.deleted_at IS NULL;
 -- name: SoftDeleteStorageConfig :execrows
 UPDATE sys_storage_config SET deleted_at = NOW(), enabled = FALSE, updated_by = $2
 WHERE id = $1 AND deleted_at IS NULL;
+
+-- name: ListMailConfigs :many
+SELECT id, name, smtp_host, smtp_port, encryption, username,
+  COALESCE(password_encrypted, '') AS password_encrypted, sender_name,
+  sender_email, test_to, is_default, enabled, updated_at
+FROM sys_mail_config
+WHERE deleted_at IS NULL
+ORDER BY is_default DESC, id;
+
+-- name: GetMailConfigByID :one
+SELECT id, name, smtp_host, smtp_port, encryption, username,
+  COALESCE(password_encrypted, '') AS password_encrypted, sender_name,
+  sender_email, test_to, is_default, enabled, updated_at
+FROM sys_mail_config
+WHERE id = $1 AND deleted_at IS NULL;
+
+-- name: GetDefaultMailConfig :one
+SELECT id, name, smtp_host, smtp_port, encryption, username,
+  COALESCE(password_encrypted, '') AS password_encrypted, sender_name,
+  sender_email, test_to, is_default, enabled, updated_at
+FROM sys_mail_config
+WHERE is_default = TRUE AND enabled = TRUE AND deleted_at IS NULL
+LIMIT 1;
+
+-- name: GetMailConfigPassword :one
+SELECT COALESCE(password_encrypted, '') AS password_encrypted
+FROM sys_mail_config WHERE id = $1 AND deleted_at IS NULL;
+
+-- name: ClearDefaultMailConfigs :exec
+UPDATE sys_mail_config SET is_default = FALSE WHERE deleted_at IS NULL;
+
+-- name: ClearOtherDefaultMailConfigs :exec
+UPDATE sys_mail_config SET is_default = FALSE WHERE id <> $1 AND deleted_at IS NULL;
+
+-- name: UpdateMailConfigStatus :execrows
+UPDATE sys_mail_config SET enabled = $2, updated_by = $3, updated_at = NOW()
+WHERE id = $1 AND deleted_at IS NULL;
+
+-- name: SetMailConfigDefault :execrows
+UPDATE sys_mail_config SET is_default = TRUE, updated_by = $2, updated_at = NOW()
+WHERE id = $1 AND deleted_at IS NULL AND enabled = TRUE;
+
+-- name: CreateMailConfig :one
+INSERT INTO sys_mail_config
+  (name, smtp_host, smtp_port, encryption, username, password_encrypted,
+   sender_name, sender_email, test_to, is_default, enabled, created_by, updated_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12)
+RETURNING id;
+
+-- name: UpdateMailConfig :execrows
+UPDATE sys_mail_config SET name = $1, smtp_host = $2, smtp_port = $3,
+  encryption = $4, username = $5, sender_name = $6, sender_email = $7,
+  test_to = $8, is_default = $9, enabled = $10, updated_by = $11
+WHERE id = $12 AND deleted_at IS NULL;
+
+-- name: UpdateMailConfigWithPassword :execrows
+UPDATE sys_mail_config SET name = $1, smtp_host = $2, smtp_port = $3,
+  encryption = $4, username = $5, password_encrypted = $6, sender_name = $7,
+  sender_email = $8, test_to = $9, is_default = $10, enabled = $11,
+  updated_by = $12
+WHERE id = $13 AND deleted_at IS NULL;
+
+-- name: SoftDeleteMailConfig :execrows
+UPDATE sys_mail_config SET deleted_at = NOW(), enabled = FALSE,
+  is_default = FALSE, updated_by = $2
+WHERE id = $1 AND deleted_at IS NULL;

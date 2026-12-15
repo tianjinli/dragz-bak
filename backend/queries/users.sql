@@ -111,6 +111,23 @@ INNER JOIN sys_tenant t ON t.id = m.tenant_id AND t.deleted_at IS NULL
 WHERE m.user_id = $1 AND m.enabled = TRUE AND m.is_tenant_admin = TRUE
 ORDER BY t.id;
 
+-- name: ListUserTenants :many
+-- Every tenant membership row for a global account, disabled memberships
+-- included so the list matches membership_count. The tenant is left-joined
+-- because a purged tenant row may still be referenced.
+SELECT m.tenant_id,
+  COALESCE(t.code, '') AS tenant_code,
+  COALESCE(t.name, '') AS tenant_name,
+  COALESCE(t.enabled, FALSE) AS tenant_enabled,
+  (t.id IS NOT NULL AND t.deleted_at IS NULL) AS tenant_live,
+  m.enabled AS member_enabled,
+  m.is_tenant_admin,
+  m.created_at
+FROM sys_tenant_member m
+LEFT JOIN sys_tenant t ON t.id = m.tenant_id
+WHERE m.user_id = $1
+ORDER BY m.tenant_id;
+
 -- name: ListUserRoleIDs :many
 SELECT role_id FROM sys_user_role WHERE user_id = $1 ORDER BY role_id;
 
