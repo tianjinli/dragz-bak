@@ -30,6 +30,7 @@ import {
 import { SwitchSettingRow } from "@/components/SwitchSettingRow";
 import { StorageConfigPage } from "./storage-config";
 import { MailConfigPage } from "./mail-config";
+import { MailTemplatePage } from "./mail-template";
 
 /** Config groups shown under each 配置管理 tab.
  * Basic site identity lives on 租户设置; security policy stays platform-only. */
@@ -520,10 +521,12 @@ function ConfigFormPanel({
   );
 }
 
-type ConfigTab = "website" | "mail" | "storage";
+type ConfigTab = "website" | "mail" | "mail-template" | "storage";
 
 function parseConfigTab(value: string | null): ConfigTab {
-  return value === "mail" || value === "storage" ? value : "website";
+  return value === "mail" || value === "mail-template" || value === "storage"
+    ? value
+    : "website";
 }
 
 export function ConfigPage() {
@@ -549,6 +552,10 @@ export function ConfigPage() {
       items={[
         { key: "website", label: t("system.settings.config.tabs.website") },
         { key: "mail", label: t("system.settings.config.tabs.mail") },
+        {
+          key: "mail-template",
+          label: t("system.settings.config.tabs.mailTemplate"),
+        },
         { key: "storage", label: t("system.settings.config.tabs.storage") },
       ]}
       onChange={(key) => setActiveTab(key as ConfigTab)}
@@ -562,6 +569,9 @@ export function ConfigPage() {
         <ConfigFormPanel groups={CONFIG_TAB_GROUPS.website} headerTabs={groupTabs} />
       ) : null}
       {activeTab === "mail" ? <MailConfigPage headerTabs={groupTabs} /> : null}
+      {activeTab === "mail-template" ? (
+        <MailTemplatePage headerTabs={groupTabs} />
+      ) : null}
       {activeTab === "storage" ? <StorageConfigPage headerTabs={groupTabs} /> : null}
     </Page>
   );

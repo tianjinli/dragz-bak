@@ -5,16 +5,17 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"html"
 	"net/http"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/zeromicro/go-zero/core/logx"
 	"golang.org/x/crypto/bcrypt"
 
 	"dragz-admin/backend/internal/app"
+	"dragz-admin/backend/internal/mailtemplate"
 	"dragz-admin/backend/internal/pkg/ctxkey"
 	apierrors "dragz-admin/backend/internal/pkg/errors"
 	pkgi18n "dragz-admin/backend/internal/pkg/i18n"
@@ -651,80 +652,38 @@ func sendInviteEmail(ctx *app.Context, lang, baseURL, token string, inviteID, in
 	}
 	link := inviteLinkURL(baseURL, token)
 	expiresAt := full.ExpiresAt.Format("2006-01-02 15:04")
-	data := map[string]any{
-		"Inviter":    inviter,
-		"TenantName": full.TenantName,
-		"Link":       link,
-		"ExpiresAt":  expiresAt,
+	def, override, enabled := loadMailTemplate(bgCtx, ctx.Auth, mailtemplate.CodeTenantInvite, lang)
+	if !enabled {
+		// Disabled invite template: skip delivery and record the skip so the
+		// operator falls back to copying the one-time link by hand.
+		reason := "mail template disabled"
+		if err := ctx.Tenants.MarkInviteDelivery(bgCtx, inviteID, store.InviteMailSkipped, reason); err != nil {
+			logx.Errorf("invite %d mail skipped (template disabled) but status write failed: %v", inviteID, err)
+		}
+		sentAt := time.Now()
+		effective := mailtemplate.Merge(def, lang, override)
+		_ = ctx.Tenants.LogMail(bgCtx, store.MailLogInput{
+			TenantID: full.TenantID, Source: store.MailSourceInvite, Recipient: full.Email,
+			Subject: effective.Subject, Content: "", Status: store.MailStatusSkipped,
+			Error: reason, SentAt: &sentAt,
+			TemplateCode: def.Code, TemplateLang: mailtemplate.NormalizeLang(lang),
+		})
+		return store.InviteMailSkipped
 	}
-	subject := mailTextForLang(ctx.Translator, lang, "mail.invite_subject",
-		"邀请加入 "+full.TenantName, map[string]any{"TenantName": full.TenantName})
-	body := mailTextForLang(ctx.Translator, lang, "mail.invite_body",
-		fmt.Sprintf(`您好，
-
-%s 邀请您加入「%s」。
-
-请打开以下链接接受邀请（仅可使用一次）：
-%s
-
-链接有效期至：%s
-若链接无法点击，请将其复制到浏览器地址栏打开。此邮件由系统发送，请勿回复。
-`, inviter, full.TenantName, link, expiresAt),
-		data,
-	)
-
-	// The HTML variant carries the same facts as the plain body. Interpolated
-	// values are escaped before the translator template runs, so every
-	// fragment reaching inviteHTML is already safe to embed verbatim.
-	esc := html.EscapeString
-	htmlData := map[string]any{
-		"Inviter":    esc(inviter),
-		"TenantName": esc(full.TenantName),
-		"Link":       esc(link),
-		"ExpiresAt":  esc(expiresAt),
+	subject, htmlBody, body, err := mailtemplate.Render(lang, def, override, map[string]string{
+		"site_name":   mailSiteName(bgCtx, ctx.Auth, lang),
+		"inviter":     inviter,
+		"tenant_name": full.TenantName,
+		"invite_url":  link,
+		"expires_at":  expiresAt,
+	})
+	if err != nil {
+		if markErr := ctx.Tenants.MarkInviteDelivery(bgCtx, inviteID, store.InviteMailFailed, "render mail: "+err.Error()); markErr != nil {
+			logx.Errorf("invite %d mail render failed and status write also failed: %v", inviteID, markErr)
+		}
+		return store.InviteMailFailed
 	}
-	htmlBody := inviteHTML(
-		htmlLangTag(lang),
-		mailTextForLang(ctx.Translator, lang, "mail.invite_html_brand", "Dragz 管理后台", nil),
-		mailTextForLang(ctx.Translator, lang, "mail.invite_html_title", "您收到一份加入邀请", nil),
-		mailTextForLang(ctx.Translator, lang, "mail.invite_html_intro",
-			fmt.Sprintf("%s 邀请您加入「%s」，接受后将进入该租户的工作台。", esc(inviter), esc(full.TenantName)), htmlData),
-		mailTextForLang(ctx.Translator, lang, "mail.invite_html_button", "接受邀请", nil),
-		link,
-		mailTextForLang(ctx.Translator, lang, "mail.invite_html_expiry",
-			fmt.Sprintf("链接有效期至 %s，且仅可使用一次；若非您本人操作，可忽略此邮件。", expiresAt), htmlData),
-		mailTextForLang(ctx.Translator, lang, "mail.invite_html_fallback",
-			fmt.Sprintf("按钮无效时复制此链接：%s", link), htmlData),
-		mailTextForLang(ctx.Translator, lang, "mail.invite_html_footer", "此邮件由系统发送，请勿回复。", nil),
-	)
-
-	return ctx.SendInviteMailWithStatus(inviteID, full.TenantID, inviterEmail, full.Email, subject, body, htmlBody)
-}
-
-// inviteHTML renders the branded-card invitation mail: brand band, headline,
-// intro naming the inviter and tenant, a primary accept button (plain link
-// fallback below), expiry note, and the system footer. lang, link and the
-// text fragments must already be HTML-safe; link is escaped here for the
-// href attribute.
-func inviteHTML(lang, brand, title, intro, button, link, expiry, fallback, footer string) string {
-	return fmt.Sprintf(`<!DOCTYPE html>
-<html lang="%s">
-<body style="margin:0;padding:0;background:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;color:#1c1e21;">
-  <div style="max-width:520px;margin:0 auto;padding:24px 16px;">
-    <div style="border:1px solid #e4e6eb;border-radius:12px;overflow:hidden;">
-      <div style="padding:12px 20px;background:#f0f2f5;font-size:13px;font-weight:600;color:#1c1e21;">%s</div>
-      <div style="padding:24px 20px;font-size:15px;line-height:1.6;">
-        <p style="margin:0 0 8px;font-size:17px;font-weight:600;color:#1c1e21;">%s</p>
-        <p style="margin:0 0 18px;color:#65676b;">%s</p>
-        <a href="%s" style="display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;border-radius:8px;padding:11px 28px;font-size:15px;font-weight:600;">%s</a>
-        <p style="margin:18px 0 0;font-size:13px;color:#65676b;">%s</p>
-        <div style="margin-top:20px;padding-top:14px;border-top:1px solid #e4e6eb;font-size:13px;color:#65676b;word-break:break-all;">%s</div>
-        <p style="margin:12px 0 0;font-size:12px;color:#8a8d91;">%s</p>
-      </div>
-    </div>
-  </div>
-</body>
-</html>`, html.EscapeString(lang), brand, title, intro, html.EscapeString(link), button, expiry, fallback, footer)
+	return ctx.SendInviteMailWithStatus(inviteID, full.TenantID, inviterEmail, full.Email, subject, body, htmlBody, def.Code, mailtemplate.NormalizeLang(lang))
 }
 
 // mailTextForLang renders one mail message for a language captured at request

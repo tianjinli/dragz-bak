@@ -5,13 +5,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const apiMocks = vi.hoisted(() => ({
   deleteDictionaryItemApi: vi.fn(),
   deleteDictionaryTypeApi: vi.fn(),
+  getMailTemplateContentApi: vi.fn(),
   listConfigsApi: vi.fn(),
   listDictionaryTypesApi: vi.fn(),
   listDictionaryItemsApi: vi.fn(),
+  listMailTemplatesApi: vi.fn(),
   listResourceApi: vi.fn(),
+  previewMailTemplateApi: vi.fn(),
+  resetMailTemplateApi: vi.fn(),
+  saveMailTemplateContentApi: vi.fn(),
   sendTestMailApi: vi.fn(),
   setDefaultMailConfigApi: vi.fn(),
+  setMailTemplateEnabledApi: vi.fn(),
   testMailConfigApi: vi.fn(),
+  testMailTemplateApi: vi.fn(),
   updateConfigApi: vi.fn(),
   updateDictionaryItemApi: vi.fn(),
 }));
@@ -31,14 +38,21 @@ vi.mock('@/api/system', () => ({
   deleteDictionaryItemApi: apiMocks.deleteDictionaryItemApi,
   deleteDictionaryTypeApi: apiMocks.deleteDictionaryTypeApi,
   deleteResourceApi: vi.fn(),
+  getMailTemplateContentApi: apiMocks.getMailTemplateContentApi,
   getResourceApi: vi.fn(),
   listConfigsApi: apiMocks.listConfigsApi,
   listDictionaryItemsApi: apiMocks.listDictionaryItemsApi,
   listDictionaryTypesApi: apiMocks.listDictionaryTypesApi,
+  listMailTemplatesApi: apiMocks.listMailTemplatesApi,
   listResourceApi: apiMocks.listResourceApi,
+  previewMailTemplateApi: apiMocks.previewMailTemplateApi,
+  resetMailTemplateApi: apiMocks.resetMailTemplateApi,
+  saveMailTemplateContentApi: apiMocks.saveMailTemplateContentApi,
   sendTestMailApi: apiMocks.sendTestMailApi,
   setDefaultMailConfigApi: apiMocks.setDefaultMailConfigApi,
+  setMailTemplateEnabledApi: apiMocks.setMailTemplateEnabledApi,
   testMailConfigApi: apiMocks.testMailConfigApi,
+  testMailTemplateApi: apiMocks.testMailTemplateApi,
   updateConfigApi: apiMocks.updateConfigApi,
   updateDictionaryItemApi: apiMocks.updateDictionaryItemApi,
   updateDictionaryTypeApi: vi.fn(),
@@ -151,7 +165,8 @@ describe('ConfigPage form layout', () => {
         encryption: 'tls',
         username: 'noreply@example.com',
         password: 'smtp-secret',
-        testTo: 'admin@example.com',
+        senderName: '平台',
+        senderEmail: 'sender@example.com',
         isDefault: true,
         enabled: true,
       },
@@ -169,7 +184,7 @@ describe('ConfigPage form layout', () => {
     expect(nextParams.get('tab')).toBe('mail');
 
     fireEvent.click(screen.getByRole('button', { name: '测试邮件' }));
-    await waitFor(() => expect(apiMocks.testMailConfigApi).toHaveBeenCalledWith(1, 'admin@example.com'));
+    await waitFor(() => expect(apiMocks.testMailConfigApi).toHaveBeenCalledWith(1));
   });
 
   it('restores the selected tab from the URL instead of falling back to 网站配置', async () => {
@@ -181,6 +196,41 @@ describe('ConfigPage form layout', () => {
     render(<StrictMode><ConfigPage /></StrictMode>);
 
     expect(await screen.findByText('持久化的 SMTP')).toBeInTheDocument();
+    expect(screen.queryByText('安全策略')).not.toBeInTheDocument();
+  });
+
+  it('renders mail templates as a tab next to mail configuration', async () => {
+    apiMocks.listMailTemplatesApi.mockResolvedValue([
+      {
+        code: 'email_change_code',
+        name: '邮箱验证码',
+        category: 'security',
+        disableLocked: true,
+        enabled: true,
+        langs: ['zh'],
+        overridden: false,
+        updatedAt: null,
+        variables: [],
+      },
+    ]);
+
+    render(<StrictMode><ConfigPage /></StrictMode>);
+    fireEvent.click(await screen.findByText('邮件模板'));
+
+    expect(await screen.findByText('邮箱验证码')).toBeInTheDocument();
+    expect(apiMocks.listMailTemplatesApi).toHaveBeenCalled();
+    await waitFor(() => expect(routerMocks.setSearchParams).toHaveBeenCalled());
+    const nextParams = routerMocks.setSearchParams.mock.calls.at(-1)?.[0] as URLSearchParams;
+    expect(nextParams.get('tab')).toBe('mail-template');
+  });
+
+  it('opens the mail template tab from the URL', async () => {
+    routerMocks.searchParams = new URLSearchParams('tab=mail-template');
+    apiMocks.listMailTemplatesApi.mockResolvedValue([]);
+
+    render(<StrictMode><ConfigPage /></StrictMode>);
+
+    await waitFor(() => expect(apiMocks.listMailTemplatesApi).toHaveBeenCalled());
     expect(screen.queryByText('安全策略')).not.toBeInTheDocument();
   });
 

@@ -47,6 +47,7 @@ const (
 	ModuleJob            Module = "system.job"
 	ModulePlugin         Module = "system.plugin"
 	ModuleTenantConfig   Module = "system.tenantconfig"
+	ModuleMailTemplate   Module = "system.mail_template"
 	ModulePlatformTenant Module = "platform.tenant"
 	ModulePlatformPlan   Module = "platform.plan"
 )
@@ -69,6 +70,7 @@ const (
 	ActionLogin          Action = "login"
 	ActionLogout         Action = "logout"
 	ActionRefresh        Action = "refresh"
+	ActionReset          Action = "reset"
 	ActionResetPassword  Action = "reset_password"
 	ActionChangePassword Action = "change_password"
 	ActionChangeEmail    Action = "change_email"
@@ -104,6 +106,7 @@ var moduleCatalog = []Entry{
 	{string(ModuleJob), "定时任务", "Scheduled Jobs"},
 	{string(ModulePlugin), "插件管理", "Plugins"},
 	{string(ModuleTenantConfig), "租户设置", "Tenant Settings"},
+	{string(ModuleMailTemplate), "邮件模板", "Mail Templates"},
 	{string(ModulePlatformTenant), "租户管理", "Tenants"},
 	{string(ModulePlatformPlan), "套餐管理", "Plans"},
 }
@@ -124,6 +127,7 @@ var actionCatalog = []Entry{
 	{string(ActionLogin), "登录", "Sign In"},
 	{string(ActionLogout), "登出", "Sign Out"},
 	{string(ActionRefresh), "刷新令牌", "Refresh Token"},
+	{string(ActionReset), "恢复默认", "Reset"},
 	{string(ActionResetPassword), "重置密码", "Reset Password"},
 	{string(ActionChangePassword), "修改密码", "Change Password"},
 	{string(ActionChangeEmail), "修改邮箱", "Change Email"},

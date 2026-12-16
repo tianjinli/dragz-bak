@@ -68,7 +68,6 @@ type saveMailConfigRequest struct {
 	Password    string `json:"password"`
 	SenderName  string `json:"senderName"`
 	SenderEmail string `json:"senderEmail"`
-	TestTo      string `json:"testTo"`
 	IsDefault   bool   `json:"isDefault"`
 	Enabled     bool   `json:"enabled"`
 }
@@ -818,10 +817,6 @@ func validateMailConfig(w http.ResponseWriter, r *http.Request, req saveMailConf
 			return false
 		}
 	}
-	if err := validation.ValidateEmail(strings.TrimSpace(req.TestTo)); err != nil {
-		fail(w, r, http.StatusBadRequest, 40001, "errors.mail_config_test_to_invalid")
-		return false
-	}
 	return true
 }
 
@@ -831,7 +826,7 @@ func mailConfigInput(req saveMailConfigRequest, passwordEncrypted string) store.
 		SmtpPort: req.SmtpPort, Encryption: req.Encryption,
 		Username: strings.TrimSpace(req.Username), PasswordEncrypted: passwordEncrypted,
 		SenderName: strings.TrimSpace(req.SenderName), SenderEmail: strings.TrimSpace(req.SenderEmail),
-		TestTo: strings.TrimSpace(req.TestTo), IsDefault: req.IsDefault, Enabled: req.Enabled,
+		IsDefault: req.IsDefault, Enabled: req.Enabled,
 	}
 }
 

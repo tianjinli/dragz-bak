@@ -9,7 +9,6 @@ func TestValidateMailConfig(t *testing.T) {
 	base := saveMailConfigRequest{
 		Name: "主 SMTP", SmtpHost: "smtp.example.com", SmtpPort: 465,
 		Encryption: "tls", Username: "noreply@example.com", Password: "secret",
-		TestTo: "admin@example.com",
 	}
 	tests := []struct {
 		name   string
@@ -25,8 +24,6 @@ func TestValidateMailConfig(t *testing.T) {
 		{name: "bad sender email", mutate: func(r *saveMailConfigRequest) { r.SenderEmail = "not-an-email" }},
 		{name: "bad port", mutate: func(r *saveMailConfigRequest) { r.SmtpPort = 70000 }},
 		{name: "bad encryption", mutate: func(r *saveMailConfigRequest) { r.Encryption = "plain" }},
-		{name: "bad test recipient", mutate: func(r *saveMailConfigRequest) { r.TestTo = "not-an-email" }},
-		{name: "empty test recipient allowed", mutate: func(r *saveMailConfigRequest) { r.TestTo = "" }, want: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -45,10 +42,10 @@ func TestMailConfigInputTrimsText(t *testing.T) {
 	input := mailConfigInput(saveMailConfigRequest{
 		Name: " 主 SMTP ", SmtpHost: " smtp.example.com ", SmtpPort: 587,
 		Encryption: "starttls", Username: " noreply@example.com ",
-		Password: "cipher", TestTo: " admin@example.com ", IsDefault: true, Enabled: true,
+		Password: "cipher", IsDefault: true, Enabled: true,
 	}, "cipher")
 	if input.Name != "主 SMTP" || input.SmtpHost != "smtp.example.com" ||
-		input.Username != "noreply@example.com" || input.TestTo != "admin@example.com" {
+		input.Username != "noreply@example.com" {
 		t.Fatalf("input not trimmed: %+v", input)
 	}
 	if input.PasswordEncrypted != "cipher" || !input.IsDefault || !input.Enabled {

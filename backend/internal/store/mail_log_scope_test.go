@@ -34,8 +34,10 @@ func TestListMailLogsTenantViewUsesTenantSession(t *testing.T) {
 			"id", "tenant_id", "source", "recipient", "subject",
 			"content", "status", "error", "created_at",
 			"mail_config_id", "mail_config_name", "sent_at",
+			"template_code", "template_lang",
 		}).AddRow(52, 990922, "invite", "2@dragz.com", "邀请加入 test7",
-			"邀请正文", "sent", "", createdAt, 3, "本地邮件", createdAt.Add(-3*time.Second)))
+			"邀请正文", "sent", "", createdAt, 3, "本地邮件", createdAt.Add(-3*time.Second),
+			"tenant_member_invite", "zh"))
 	mock.ExpectCommit()
 
 	ctx := ctxkey.WithTenantID(context.Background(), 990922)
@@ -55,6 +57,9 @@ func TestListMailLogsTenantViewUsesTenantSession(t *testing.T) {
 	}
 	if items[0].SentAt == nil || !items[0].SentAt.Equal(createdAt.Add(-3*time.Second)) {
 		t.Fatalf("sent_at not scanned: %+v", items[0].SentAt)
+	}
+	if items[0].TemplateCode != "tenant_member_invite" || items[0].TemplateLang != "zh" {
+		t.Fatalf("template snapshot not scanned: %+v", items[0])
 	}
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Fatalf("sql expectations: %v", err)

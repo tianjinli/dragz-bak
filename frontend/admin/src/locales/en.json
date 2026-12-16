@@ -673,6 +673,7 @@
         "tabs": {
           "website": "Website",
           "mail": "Mail",
+          "mailTemplate": "Mail Templates",
           "storage": "Storage"
         },
         "groups": {
@@ -760,27 +761,24 @@
         "testConnection": "Test Connection",
         "testSuccess": "Connection test succeeded"
       },
-  "mail": {
-    "title": "Mail Configurations",
-    "name": "Configuration Name",
-    "host": "SMTP Host",
-    "hostPlaceholder": "e.g. smtp.exmail.qq.com",
-    "port": "SMTP Port",
-    "encryption": "Encryption",
-    "username": "SMTP Username",
-    "usernamePlaceholder": "e.g. noreply@example.com",
-    "password": "SMTP Password",
-    "senderName": "Sender Name",
-    "senderEmail": "Sender Email",
-    "testTo": "Test Recipient",
-    "testToPlaceholder": "e.g. admin@example.com",
-    "testToRequired": "Set a test recipient on this configuration first",
-    "setDefault": "Set as Default",
-    "testSend": "Test Email",
-    "testSuccess": "Test email sent"
-  },
-  "validation": {
-    "required": "Please enter {{field}}",
+      "mail": {
+        "title": "Mail Configurations",
+        "name": "Configuration Name",
+        "host": "SMTP Host",
+        "hostPlaceholder": "e.g. smtp.exmail.qq.com",
+        "port": "SMTP Port",
+        "encryption": "Encryption",
+        "username": "SMTP Username",
+        "usernamePlaceholder": "e.g. noreply@example.com",
+        "password": "SMTP Password",
+        "senderName": "Sender Name",
+        "senderEmail": "Sender Email",
+        "setDefault": "Set as Default",
+        "testSend": "Test Email",
+        "testSuccess": "Test email sent"
+      },
+      "validation": {
+        "required": "Please enter {{field}}",
         "accessKeyRequired": "Please enter Access Key",
         "secretKeyRequired": "Please enter Secret Key"
       },
@@ -1181,10 +1179,75 @@
         "sent": "Sent",
         "failed": "Failed",
         "skipped": "Not sent"
-      }
+      },
+      "templateCode": "Template Code",
+      "templateLang": "Template Language"
     },
     "tenantConfig": {
       "title": "Tenant Settings"
+    },
+    "mailTemplate": {
+      "title": "Mail Templates",
+      "name": "Template Name",
+      "code": "Template Code",
+      "category": "Category",
+      "languages": "Languages",
+      "status": "Status",
+      "updatedAt": "Updated At",
+      "defaultTag": "Default",
+      "systemTag": "Built-in",
+      "overriddenTag": "Modified",
+      "categories": {
+        "security": "Account Security",
+        "member": "Member Management",
+        "diagnostics": "Diagnostics"
+      },
+      "langs": {
+        "zh": "简体中文",
+        "en": "English"
+      },
+      "toggleSendHint": "Disabling stops this mail from being sent (invite links must then be copied by hand); confirm the business impact",
+      "disableLockedHint": "Security mail templates cannot be disabled",
+      "edit": "Edit",
+      "preview": "Preview",
+      "reset": "Restore Default",
+      "resetTitle": "Restore default template \"{{name}}\"",
+      "resetDescription": "All language edits will be cleared and the built-in default content restored. This cannot be undone.",
+      "resetLang": "Restore this language",
+      "resetLangTitle": "Restore default content for {{lang}}",
+      "resetLangDescription": "Edits in this language will be cleared and the built-in default content restored. This cannot be undone.",
+      "resetDone": "Built-in default content restored",
+      "saved": "Mail template saved",
+      "enabledUpdated": "Template status updated",
+      "editorTitle": "Edit Mail Template",
+      "subject": "Subject",
+      "subjectPlaceholder": "Enter the mail subject",
+      "subjectRequired": "Subject is required",
+      "content": "Body",
+      "contentPlaceholder": "Enter the mail body",
+      "contentRequired": "Body is required",
+      "textContent": "Plain-text body",
+      "textContentPlaceholder": "Enter the plain-text body",
+      "textContentHint": "Used by mail clients without HTML support and for mail-log previews",
+      "variables": "Available variables",
+      "variablesHint": "Click a variable to copy it, then paste it into the subject or body",
+      "variableCopied": "Copied variable {{name}}",
+      "shellHint": "The branded header and footer are provided by the system; edit only the body fragment",
+      "loadFailed": "Failed to load template content",
+      "saveFailed": "Failed to save mail template",
+      "previewTitle": "Preview Mail Template",
+      "previewLanguage": "Preview language",
+      "previewSubject": "Subject",
+      "previewIframeTitle": "Mail content preview",
+      "testEmail": "Test recipient",
+      "testEmailPlaceholder": "name@example.com",
+      "testEmailRequired": "Test recipient is required",
+      "testEmailInvalid": "Invalid test recipient email",
+      "sendTest": "Send Test",
+      "send": "Send",
+      "testSent": "Test email sent; check Mail Logs for details",
+      "testFailed": "Failed to send test email",
+      "emptyText": "No mail templates"
     }
   },
   "platform": {

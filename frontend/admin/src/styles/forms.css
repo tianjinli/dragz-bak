@@ -894,3 +894,108 @@
 .fit-list .ant-table-pagination .ant-pagination-options .ant-select-single:not(.ant-select-customize-input) .ant-select-selector .ant-select-selection-item {
   line-height: 26px;
 }
+
+/* ---- Mail template preview modal (theme-aware window) ------------------ */
+.mail-template-preview-modal {
+  outline: none;
+}
+.mail-template-preview-modal .ant-modal-container {
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: none;
+}
+.mail-template-preview {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  color: var(--text);
+}
+.mail-template-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+}
+.mail-template-preview-heading {
+  min-width: 0;
+}
+.mail-template-preview-title {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.mail-template-preview-subtitle {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.mail-template-preview-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+.mail-template-preview-header-actions .ant-btn {
+  color: var(--muted);
+}
+.mail-template-preview-header-actions .ant-btn:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent) !important;
+  color: var(--text) !important;
+}
+.mail-template-preview-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--border);
+}
+.mail-template-preview-divider {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  background: var(--border);
+}
+.mail-template-preview-subject {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mail-template-preview-loading-text {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+.mail-template-preview-body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 320px;
+  padding: 8px 0 0;
+  background: var(--surface-soft);
+}
+.mail-template-preview-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 320px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.mail-template-preview-frame {
+  display: block;
+  width: 100%;
+  height: min(62vh, 600px);
+  border: 0;
+  background: transparent;
+}

@@ -41,6 +41,7 @@ describe('backend component map', () => {
       '/system/file/recycle',
       '/system/auth-provider/index',
       '/platform/operators/index',
+      '/system/mail-template/index',
     ]) {
       expect(pageMap[retired]).toBeUndefined();
     }

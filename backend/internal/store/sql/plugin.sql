@@ -3376,3 +3376,74 @@ DROP TABLE IF EXISTS "%s"
 -- old catalogue rows on legacy databases; retire them on every boot so the
 -- entity stays the single source of truth.
 DELETE FROM sys_config WHERE config_key LIKE 'mail.smtp.%'
+
+-- name: NewPluginRepositoryCreateSysMailTemplate
+-- Mail templates (migrations/100). Platform-global: no tenant_id, no RLS.
+CREATE TABLE IF NOT EXISTS sys_mail_template (
+  id BIGSERIAL PRIMARY KEY,
+  code VARCHAR(100) NOT NULL UNIQUE,
+  category VARCHAR(32) NOT NULL DEFAULT '',
+  enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by BIGINT NOT NULL DEFAULT 0
+)
+
+-- name: NewPluginRepositoryCreateSysMailTemplateContent
+CREATE TABLE IF NOT EXISTS sys_mail_template_content (
+  id BIGSERIAL PRIMARY KEY,
+  template_id BIGINT NOT NULL REFERENCES sys_mail_template(id) ON DELETE CASCADE,
+  lang VARCHAR(16) NOT NULL,
+  subject VARCHAR(500) NOT NULL DEFAULT '',
+  content TEXT NOT NULL DEFAULT '',
+  text_content TEXT NOT NULL DEFAULT '',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by BIGINT NOT NULL DEFAULT 0,
+  UNIQUE (template_id, lang)
+)
+
+-- name: NewPluginRepositoryAlterSysMailLog6
+ALTER TABLE sys_mail_log ADD COLUMN IF NOT EXISTS template_code VARCHAR(64) NOT NULL DEFAULT ''
+
+-- name: NewPluginRepositoryAlterSysMailLog7
+ALTER TABLE sys_mail_log ADD COLUMN IF NOT EXISTS template_lang VARCHAR(16) NOT NULL DEFAULT ''
+
+-- name: NewPluginRepositoryInsertSysMailTemplate
+INSERT INTO sys_mail_template (code, category)
+VALUES
+  ('user_register_code', 'security'),
+  ('password_reset_code', 'security'),
+  ('email_change_code', 'security'),
+  ('tenant_member_invite', 'member'),
+  ('mail_config_test', 'system')
+ON CONFLICT (code) DO NOTHING
+
+-- name: RetireMailTemplatePageMenu
+-- 邮件模板 became a tab of 配置管理 (2026-12-17, migrations/103). Re-parent the
+-- permission buttons under system_config, then retire the standalone page row
+-- and its translation. Idempotent: matches nothing after the first run.
+UPDATE sys_menu child
+SET parent_id = p.id,
+    updated_at = NOW()
+FROM sys_menu p
+WHERE p.code = 'system_config' AND p.deleted_at IS NULL
+  AND child.parent_id IN (
+    SELECT id FROM sys_menu
+    WHERE code = 'system_mail_template' AND deleted_at IS NULL
+  )
+  AND child.deleted_at IS NULL
+  AND child.parent_id IS DISTINCT FROM p.id;
+
+DELETE FROM sys_role_menu WHERE menu_id IN (
+  SELECT id FROM sys_menu WHERE code = 'system_mail_template'
+);
+DELETE FROM sys_plan_menu WHERE menu_id IN (
+  SELECT id FROM sys_menu WHERE code = 'system_mail_template'
+);
+DELETE FROM sys_menu
+WHERE code = 'system_mail_template'
+  AND NOT EXISTS (
+    SELECT 1 FROM sys_menu child
+    WHERE child.parent_id = sys_menu.id AND child.deleted_at IS NULL
+  );
+DELETE FROM sys_translation WHERE code = 'menu.system_mail_template';

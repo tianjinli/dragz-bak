@@ -475,6 +475,13 @@ var bootstrapStatements = []string{
 	sqlQuery("NewPluginRepositoryAlterSysMailLog4"),
 	// Send-attempt start time (099), distinct from the row-write created_at.
 	sqlQuery("NewPluginRepositoryAlterSysMailLog5"),
+	// Mail templates (100): catalogue + per-language override tables and the
+	// mail-log snapshot columns. Created here too because migrations only run
+	// against an empty volume.
+	sqlQuery("NewPluginRepositoryCreateSysMailTemplate"),
+	sqlQuery("NewPluginRepositoryCreateSysMailTemplateContent"),
+	sqlQuery("NewPluginRepositoryAlterSysMailLog6"),
+	sqlQuery("NewPluginRepositoryAlterSysMailLog7"),
 	sqlQuery("NewPluginRepositoryCreateIdxMailLogTenantCreated"),
 	sqlQuery("NewPluginRepositoryCreateIdxMailLogCreated"),
 	sqlQuery("NewPluginRepositoryAlterSysMailLog2"),
@@ -803,6 +810,9 @@ var retiredModuleStatements = []string{
 	// 参数化邮件配置 (removed 2026-12-16). SMTP account fields now live in
 	// sys_mail_config; bootstrap still seeds mail.smtp.* rows on every boot.
 	sqlQuery("DeleteRetiredMailSmtpConfigs"),
+	// 邮件模板独立页面 (removed 2026-12-17). It is now a tab of 配置管理 next to
+	// 邮件配置 (migrations/103); the permission buttons move under system_config.
+	sqlQuery("RetireMailTemplatePageMenu"),
 }
 
 // seedStatements are idempotent DML. They run after bootstrap, under the same
@@ -939,6 +949,11 @@ var seedStatements = []string{
 	sqlQuery("NewPluginRepositoryDropAppMenuEffectiveScope"),
 	sqlQuery("NewPluginRepositoryAlterSysMenu13"),
 	sqlQuery("NewPluginRepositoryAlterSysMenu14"),
+
+	// Mail templates (100): catalogue seed only. The page moved into 配置管理
+	// (2026-12-17, migrations/103); its old page-row seed statements were
+	// removed so the retired-module cleanup above is not undone on every boot.
+	sqlQuery("NewPluginRepositoryInsertSysMailTemplate"),
 
 	// migrations/001_system_init.sql seeds rows with EXPLICIT ids, which leaves
 	// the owning sequence at its initial value. The first row created through

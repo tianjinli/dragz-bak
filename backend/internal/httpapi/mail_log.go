@@ -10,7 +10,9 @@ import (
 	"time"
 
 	"dragz-admin/backend/internal/app"
+	"dragz-admin/backend/internal/mailtemplate"
 	apierrors "dragz-admin/backend/internal/pkg/errors"
+	pkgi18n "dragz-admin/backend/internal/pkg/i18n"
 	"dragz-admin/backend/internal/store"
 	"dragz-admin/backend/internal/validation"
 	"dragz-admin/backend/platform/mailer"
@@ -72,10 +74,9 @@ func testMailHandler(ctx *app.Context) http.HandlerFunc {
 			return
 		}
 
-		subject := mailText(r, "mail.test_subject", "邮件配置测试", nil)
-		body := mailTestBody(r)
+		subject, htmlBody, body, lang := renderConfigTestMail(ctx, r)
 
-		msg := mailer.Message{To: to, Subject: subject, TextBody: body}
+		msg := mailer.Message{To: to, Subject: subject, TextBody: body, HTMLBody: htmlBody}
 		var sendErr error
 		var configID uint64
 		// The attempt start time, not the log-write time (099).
@@ -100,30 +101,20 @@ func testMailHandler(ctx *app.Context) http.HandlerFunc {
 			sendErr = mailer.Send(r.Context(), testMailConfig(req, saved), msg)
 		}
 
-		logMailSendResult(ctx, r, configID, sentAt, to, subject, body, sendErr)
+		logMailSendResult(ctx, r, configID, sentAt, to, subject, body, sendErr, mailtemplate.CodeMailConfigTest, lang)
 		writeMailSendResult(w, r, sendErr)
 	}
 }
 
 // testMailConfigHandler tests one saved SMTP account by id. Unlike the legacy
-// form-based endpoint it never accepts a password from the request, so an
-// operator cannot accidentally send a credential through query/body logging.
+// form-based endpoint it never accepts a password from the request, and the
+// recipient is the account's own sender address (发件邮箱, falling back to the
+// username-derived sender) so no separate test recipient is needed.
 func testMailConfigHandler(ctx *app.Context) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, valid := pathID(r)
 		if !valid {
 			fail(w, r, http.StatusBadRequest, 40001, "errors.mail_config_id_invalid")
-			return
-		}
-		var req struct {
-			To string `json:"to"`
-		}
-		if !decode(w, r, &req) {
-			return
-		}
-		to := strings.TrimSpace(req.To)
-		if to == "" || validation.ValidateEmail(to) != nil {
-			fail(w, r, http.StatusBadRequest, apierrors.CodeValidation, "errors.email_invalid")
 			return
 		}
 		config, err := ctx.Auth.MailConfigByID(r.Context(), id)
@@ -147,37 +138,42 @@ func testMailConfigHandler(ctx *app.Context) http.HandlerFunc {
 			writeMailSendResult(w, r, err)
 			return
 		}
+		to := strings.TrimSpace(cfg.From)
+		if validation.ValidateEmail(to) != nil {
+			fail(w, r, http.StatusBadRequest, apierrors.CodeValidation, "errors.mail_config_invalid")
+			return
+		}
 
-		subject := mailText(r, "mail.test_subject", "邮件配置测试", nil)
-		body := mailTestBody(r)
+		subject, htmlBody, body, lang := renderConfigTestMail(ctx, r)
 		sentAt := time.Now()
-		sendErr := mailer.Send(r.Context(), cfg, mailer.Message{To: to, Subject: subject, TextBody: body})
-		logMailSendResult(ctx, r, config.ID, sentAt, to, subject, body, sendErr)
+		sendErr := mailer.Send(r.Context(), cfg, mailer.Message{To: to, Subject: subject, TextBody: body, HTMLBody: htmlBody})
+		logMailSendResult(ctx, r, config.ID, sentAt, to, subject, body, sendErr, mailtemplate.CodeMailConfigTest, lang)
 		writeMailSendResult(w, r, sendErr)
 	}
 }
 
-func mailTestBody(r *http.Request) string {
-	return mailText(r, "mail.test_body", "这是一封来自 Dragz 管理后台的测试邮件。", map[string]any{
-		"time": time.Now().Format("2006-01-02 15:04:05"),
-	})
-}
-
-// mailText renders one i18n key for the request language. The seed-language
-// literal is the fallback for callers without a translator (unit tests).
-func mailText(r *http.Request, key, fallback string, data map[string]any) string {
-	value := localized(r, key, data)
-	if value == key {
-		return fallback
+// renderConfigTestMail builds the test message from the mail_config_test
+// registry template — the single source of truth for its content. The
+// template is not editable, so no override row is ever consulted.
+func renderConfigTestMail(ctx *app.Context, r *http.Request) (subject, htmlBody, textBody, lang string) {
+	lang = pkgi18n.Lang(r)
+	vars := map[string]string{"sent_at": time.Now().Format("2006-01-02 15:04:05")}
+	if ctx.Auth != nil {
+		vars["site_name"] = mailSiteName(r.Context(), ctx.Auth, lang)
 	}
-	return value
+	subject, htmlBody, textBody, err := mailtemplate.RenderCode(mailtemplate.CodeMailConfigTest, lang, nil, vars)
+	if err != nil {
+		// Unreachable for a registered code; degrade instead of failing the test.
+		subject, htmlBody, textBody = "邮件配置测试", "", "这是一封来自 Dragz 管理后台的测试邮件。"
+	}
+	return subject, htmlBody, textBody, mailtemplate.NormalizeLang(lang)
 }
 
 // logMailSendResult writes the audit row for a test send. configID is the
 // sys_mail_config account the message used; 0 means a throwaway form config
 // or nothing configured, matching MailLogInput.MailConfigID semantics.
 // sentAt is the send-attempt start time (099).
-func logMailSendResult(ctx *app.Context, r *http.Request, configID uint64, sentAt time.Time, to, subject, body string, sendErr error) {
+func logMailSendResult(ctx *app.Context, r *http.Request, configID uint64, sentAt time.Time, to, subject, body string, sendErr error, templateCode, templateLang string) {
 	status, message := store.MailStatusSent, ""
 	switch {
 	case sendErr == nil:
@@ -190,6 +186,7 @@ func logMailSendResult(ctx *app.Context, r *http.Request, configID uint64, sentA
 	_ = ctx.Tenants.LogMail(r.Context(), store.MailLogInput{
 		TenantID: 0, MailConfigID: configID, Source: store.MailSourceTest, Recipient: to,
 		Subject: subject, Content: body, Status: status, Error: message, SentAt: &sentAt,
+		TemplateCode: templateCode, TemplateLang: templateLang,
 	})
 }
 

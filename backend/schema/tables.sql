@@ -319,7 +319,6 @@ CREATE TABLE sys_mail_config (
   password_encrypted TEXT NOT NULL DEFAULT '',
   sender_name VARCHAR(128) NOT NULL DEFAULT '',
   sender_email VARCHAR(255) NOT NULL DEFAULT '',
-  test_to VARCHAR(255) NOT NULL DEFAULT '',
   is_default BOOLEAN NOT NULL DEFAULT FALSE,
   enabled BOOLEAN NOT NULL DEFAULT TRUE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -330,6 +329,33 @@ CREATE TABLE sys_mail_config (
   PRIMARY KEY (id),
   CONSTRAINT ck_mail_config_encryption CHECK (encryption IN ('tls', 'starttls')),
   CONSTRAINT ck_mail_config_default_enabled CHECK (NOT is_default OR enabled)
+);
+
+-- Mail template catalogue (100): one row per template registered in code
+-- (internal/mailtemplate); rows are seeded by the migration and never created
+-- or deleted from the UI. Platform-global: no tenant_id and no RLS.
+CREATE TABLE sys_mail_template (
+  id BIGSERIAL PRIMARY KEY,
+  code VARCHAR(100) NOT NULL UNIQUE,
+  category VARCHAR(32) NOT NULL DEFAULT '',
+  enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by BIGINT NOT NULL DEFAULT 0
+);
+
+-- Per-language override for a template (100). An absent row means "use the
+-- code default" — the same layering as sys_tenant_config over sys_config.
+CREATE TABLE sys_mail_template_content (
+  id BIGSERIAL PRIMARY KEY,
+  template_id BIGINT NOT NULL REFERENCES sys_mail_template(id) ON DELETE CASCADE,
+  lang VARCHAR(16) NOT NULL,
+  subject VARCHAR(500) NOT NULL DEFAULT '',
+  content TEXT NOT NULL DEFAULT '',
+  text_content TEXT NOT NULL DEFAULT '',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by BIGINT NOT NULL DEFAULT 0,
+  UNIQUE (template_id, lang)
 );
 
 CREATE TABLE sys_file (
@@ -537,6 +563,10 @@ CREATE TABLE sys_mail_log (
   error VARCHAR(1000) NOT NULL DEFAULT '',
   -- when the send attempt started (099); NULL for legacy rows
   sent_at TIMESTAMPTZ NULL,
+  -- template code / language that produced the message (100); '' for legacy
+  -- rows and for callers that do not go through the template registry
+  template_code VARCHAR(64) NOT NULL DEFAULT '',
+  template_lang VARCHAR(16) NOT NULL DEFAULT '',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

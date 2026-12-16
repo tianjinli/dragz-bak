@@ -24,24 +24,29 @@ const (
 
 // MailLog is one row of the outbound mail audit trail.
 type MailLog struct {
-	ID         uint64    `json:"id"`
-	TenantID   uint64    `json:"tenantId"`
+	ID       uint64 `json:"id"`
+	TenantID uint64 `json:"tenantId"`
 	// MailConfigID is the sys_mail_config account the message went through;
 	// 0 means a legacy row or no persisted account (unconfigured skip, or the
 	// throwaway form-based test send). MailConfigName is resolved by the list
 	// query via LEFT JOIN and survives soft-deleted accounts.
-	MailConfigID   uint64 `json:"mailConfigId"`
-	MailConfigName string `json:"mailConfigName"`
-	Source     string    `json:"source"`
-	Recipient  string    `json:"recipient"`
-	Subject    string    `json:"subject"`
-	Content    string    `json:"content"`
-	Status     string    `json:"status"`
-	Error      string    `json:"error"`
-	CreatedAt  time.Time `json:"createdAt"`
+	MailConfigID   uint64    `json:"mailConfigId"`
+	MailConfigName string    `json:"mailConfigName"`
+	Source         string    `json:"source"`
+	Recipient      string    `json:"recipient"`
+	Subject        string    `json:"subject"`
+	Content        string    `json:"content"`
+	Status         string    `json:"status"`
+	Error          string    `json:"error"`
+	CreatedAt      time.Time `json:"createdAt"`
 	// SentAt is when the send attempt started (099). It differs from
 	// CreatedAt by the SMTP conversation length; NULL for legacy rows.
 	SentAt *time.Time `json:"sentAt"`
+	// TemplateCode / TemplateLang snapshot which template (and language)
+	// produced the message (100). Empty for legacy rows and the settings-page
+	// test send that does not go through the template registry.
+	TemplateCode string `json:"templateCode"`
+	TemplateLang string `json:"templateLang"`
 }
 
 // MailLogInput is written after every send attempt. TenantID 0 means a
@@ -58,6 +63,8 @@ type MailLogInput struct {
 	Status       string
 	Error        string
 	SentAt       *time.Time
+	TemplateCode string
+	TemplateLang string
 }
 
 // MailLogFilter is the list page query.
@@ -85,10 +92,13 @@ func (r *TenantRepository) LogMail(ctx context.Context, in MailLogInput) error {
 		return fmt.Errorf("mail log requires an explicit status")
 	}
 	message := truncate(strings.TrimSpace(in.Error), 1000)
+	templateCode := truncate(strings.TrimSpace(in.TemplateCode), 64)
+	templateLang := truncate(strings.TrimSpace(in.TemplateLang), 16)
 
 	return r.platformTx(ctx, func(ctx context.Context, tx *Tx) error {
 		_, err := tx.ExecContext(ctx, sqlQuery("LogMailInsertSysMailLog"),
 			in.TenantID, in.MailConfigID, source, recipient, subject, content, status, message, in.SentAt,
+			templateCode, templateLang,
 		)
 		return err
 	})
@@ -136,6 +146,7 @@ func (r *TenantRepository) ListMailLogs(ctx context.Context, filter MailLogFilte
 				&item.ID, &item.TenantID, &item.Source, &item.Recipient,
 				&item.Subject, &item.Content, &item.Status, &item.Error, &item.CreatedAt,
 				&item.MailConfigID, &item.MailConfigName, &item.SentAt,
+				&item.TemplateCode, &item.TemplateLang,
 			); err != nil {
 				return fmt.Errorf("scan mail log: %w", err)
 			}

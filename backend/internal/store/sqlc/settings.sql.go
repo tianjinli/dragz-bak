@@ -1384,7 +1384,7 @@ func (q *Queries) UpsertTenantConfig(ctx context.Context, arg UpsertTenantConfig
 
 const mailConfigColumns = `id, name, smtp_host, smtp_port, encryption, username,
   COALESCE(password_encrypted, '') AS password_encrypted, sender_name,
-  sender_email, test_to, is_default, enabled, updated_at`
+  sender_email, is_default, enabled, updated_at`
 
 // MailConfigRow is the shared scan shape of every mail-config read.
 type MailConfigRow struct {
@@ -1397,7 +1397,6 @@ type MailConfigRow struct {
 	PasswordEncrypted string    `json:"password_encrypted"`
 	SenderName        string    `json:"sender_name"`
 	SenderEmail       string    `json:"sender_email"`
-	TestTo            string    `json:"test_to"`
 	IsDefault         bool      `json:"is_default"`
 	Enabled           bool      `json:"enabled"`
 	UpdatedAt         time.Time `json:"updated_at"`
@@ -1408,7 +1407,7 @@ func scanMailConfigRow(row interface{ Scan(...any) error }) (MailConfigRow, erro
 	err := row.Scan(
 		&item.ID, &item.Name, &item.SmtpHost, &item.SmtpPort, &item.Encryption,
 		&item.Username, &item.PasswordEncrypted, &item.SenderName,
-		&item.SenderEmail, &item.TestTo,
+		&item.SenderEmail,
 		&item.IsDefault, &item.Enabled, &item.UpdatedAt,
 	)
 	return item, err
@@ -1528,8 +1527,8 @@ func (q *Queries) SetMailConfigDefault(ctx context.Context, arg SetMailConfigDef
 const createMailConfig = `-- name: CreateMailConfig :one
 INSERT INTO sys_mail_config
   (name, smtp_host, smtp_port, encryption, username, password_encrypted,
-   sender_name, sender_email, test_to, is_default, enabled, created_by, updated_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12)
+   sender_name, sender_email, is_default, enabled, created_by, updated_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11)
 RETURNING id
 `
 
@@ -1542,7 +1541,6 @@ type CreateMailConfigParams struct {
 	PasswordEncrypted string `json:"password_encrypted"`
 	SenderName        string `json:"sender_name"`
 	SenderEmail       string `json:"sender_email"`
-	TestTo            string `json:"test_to"`
 	IsDefault         bool   `json:"is_default"`
 	Enabled           bool   `json:"enabled"`
 	CreatedBy         uint64 `json:"created_by"`
@@ -1552,7 +1550,7 @@ func (q *Queries) CreateMailConfig(ctx context.Context, arg CreateMailConfigPara
 	var id int64
 	err := q.db.QueryRowContext(ctx, createMailConfig,
 		arg.Name, arg.SmtpHost, arg.SmtpPort, arg.Encryption, arg.Username,
-		arg.PasswordEncrypted, arg.SenderName, arg.SenderEmail, arg.TestTo,
+		arg.PasswordEncrypted, arg.SenderName, arg.SenderEmail,
 		arg.IsDefault, arg.Enabled, arg.CreatedBy,
 	).Scan(&id)
 	return id, err
@@ -1561,29 +1559,28 @@ func (q *Queries) CreateMailConfig(ctx context.Context, arg CreateMailConfigPara
 const updateMailConfig = `-- name: UpdateMailConfig :execrows
 UPDATE sys_mail_config SET name = $1, smtp_host = $2, smtp_port = $3,
   encryption = $4, username = $5, sender_name = $6, sender_email = $7,
-  test_to = $8, is_default = $9, enabled = $10, updated_by = $11
-WHERE id = $12 AND deleted_at IS NULL
+  is_default = $8, enabled = $9, updated_by = $10
+WHERE id = $11 AND deleted_at IS NULL
 `
 
 type UpdateMailConfigParams struct {
-	Name       string `json:"name"`
-	SmtpHost   string `json:"smtp_host"`
-	SmtpPort   int32  `json:"smtp_port"`
-	Encryption string `json:"encryption"`
-	Username   string `json:"username"`
-	SenderName string `json:"sender_name"`
+	Name        string `json:"name"`
+	SmtpHost    string `json:"smtp_host"`
+	SmtpPort    int32  `json:"smtp_port"`
+	Encryption  string `json:"encryption"`
+	Username    string `json:"username"`
+	SenderName  string `json:"sender_name"`
 	SenderEmail string `json:"sender_email"`
-	TestTo     string `json:"test_to"`
-	IsDefault  bool   `json:"is_default"`
-	Enabled    bool   `json:"enabled"`
-	UpdatedBy  uint64 `json:"updated_by"`
-	ID         int64  `json:"id"`
+	IsDefault   bool   `json:"is_default"`
+	Enabled     bool   `json:"enabled"`
+	UpdatedBy   uint64 `json:"updated_by"`
+	ID          int64  `json:"id"`
 }
 
 func (q *Queries) UpdateMailConfig(ctx context.Context, arg UpdateMailConfigParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, updateMailConfig,
 		arg.Name, arg.SmtpHost, arg.SmtpPort, arg.Encryption, arg.Username,
-		arg.SenderName, arg.SenderEmail, arg.TestTo, arg.IsDefault,
+		arg.SenderName, arg.SenderEmail, arg.IsDefault,
 		arg.Enabled, arg.UpdatedBy, arg.ID,
 	)
 	if err != nil {
@@ -1595,9 +1592,8 @@ func (q *Queries) UpdateMailConfig(ctx context.Context, arg UpdateMailConfigPara
 const updateMailConfigWithPassword = `-- name: UpdateMailConfigWithPassword :execrows
 UPDATE sys_mail_config SET name = $1, smtp_host = $2, smtp_port = $3,
   encryption = $4, username = $5, password_encrypted = $6, sender_name = $7,
-  sender_email = $8, test_to = $9, is_default = $10, enabled = $11,
-  updated_by = $12
-WHERE id = $13 AND deleted_at IS NULL
+  sender_email = $8, is_default = $9, enabled = $10, updated_by = $11
+WHERE id = $12 AND deleted_at IS NULL
 `
 
 type UpdateMailConfigWithPasswordParams struct {
@@ -1609,7 +1605,6 @@ type UpdateMailConfigWithPasswordParams struct {
 	PasswordEncrypted string `json:"password_encrypted"`
 	SenderName        string `json:"sender_name"`
 	SenderEmail       string `json:"sender_email"`
-	TestTo            string `json:"test_to"`
 	IsDefault         bool   `json:"is_default"`
 	Enabled           bool   `json:"enabled"`
 	UpdatedBy         uint64 `json:"updated_by"`
@@ -1619,7 +1614,7 @@ type UpdateMailConfigWithPasswordParams struct {
 func (q *Queries) UpdateMailConfigWithPassword(ctx context.Context, arg UpdateMailConfigWithPasswordParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, updateMailConfigWithPassword,
 		arg.Name, arg.SmtpHost, arg.SmtpPort, arg.Encryption, arg.Username,
-		arg.PasswordEncrypted, arg.SenderName, arg.SenderEmail, arg.TestTo,
+		arg.PasswordEncrypted, arg.SenderName, arg.SenderEmail,
 		arg.IsDefault, arg.Enabled,
 		arg.UpdatedBy, arg.ID,
 	)

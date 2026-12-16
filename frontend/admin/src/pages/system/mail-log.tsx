@@ -308,6 +308,16 @@ function MailLogDetailDrawer({
             <Descriptions.Item label={t('system.mailLog.config')}>
               {row.mailConfigName || '—'}
             </Descriptions.Item>
+            {row.templateCode ? (
+              <Descriptions.Item label={t('system.mailLog.templateCode')}>
+                <Typography.Text code>{row.templateCode}</Typography.Text>
+              </Descriptions.Item>
+            ) : null}
+            {row.templateLang ? (
+              <Descriptions.Item label={t('system.mailLog.templateLang')}>
+                {row.templateLang}
+              </Descriptions.Item>
+            ) : null}
             <Descriptions.Item label={t('common.status')}>
               <Space size={4}>
                 {statusTag}

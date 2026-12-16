@@ -2242,7 +2242,7 @@ export function ResourceCrudPage({
               const type =
                 field.typeWhen?.((name) => form.getFieldValue(name)) ??
                 (editing ? field.type : (field.typeOnCreate ?? field.type));
-              const fieldHelp = resolveFieldHelpText(field, editing);
+              const fieldHelp = resolveFieldHelpText(field, editing != null);
               const placeholder = resolveControlPlaceholder(
                 field,
                 fieldPlaceholders[field.key],

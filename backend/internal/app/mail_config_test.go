@@ -80,9 +80,9 @@ func TestLoadConfigUsesDefaultMailEntity(t *testing.T) {
 	mock.ExpectQuery(`SELECT id, name, smtp_host`).
 		WillReturnRows(sqlmock.NewRows([]string{
 			"id", "name", "smtp_host", "smtp_port", "encryption", "username",
-			"password_encrypted", "sender_name", "sender_email", "test_to",
+			"password_encrypted", "sender_name", "sender_email",
 			"is_default", "enabled", "updated_at",
-		}).AddRow(3, "本地邮件", "smtp.example.com", 465, "tls", "noreply@example.com", ciphertext, "", "", "", true, true, time.Now()))
+		}).AddRow(3, "本地邮件", "smtp.example.com", 465, "tls", "noreply@example.com", ciphertext, "", "", true, true, time.Now()))
 
 	sender := NewConfigMailer(store.NewAuthRepository(&store.DB{DB: db}), box)
 	config, err := sender.loadConfigRow(context.Background())

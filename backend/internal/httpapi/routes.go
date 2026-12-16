@@ -324,6 +324,16 @@ func Routes() []plugin.Route {
 		// membership count column. Reuses system:user:query; appended at the end
 		// so routes.golden stays append-only.
 		{Method: http.MethodGet, Path: "/api/system/users/:id/tenants", Platform: true, Permission: "system:user:query", Handler: listUserTenantsHandler},
+		// ---- mail templates (migrations/100) ----
+		// Code-defined templates with DB overrides; the page lives under
+		// 系统管理. Appended at the end so routes.golden stays append-only.
+		{Method: http.MethodGet, Path: "/api/system/mail-templates", Platform: true, Permission: "system:mail-template:query", MenuCode: "system_config", MenuName: "查询邮件模板", MenuNameEn: "Query Mail Template", Handler: listMailTemplatesHandler},
+		{Method: http.MethodGet, Path: "/api/system/mail-templates/:code/content", Platform: true, Permission: "system:mail-template:query", MenuCode: "system_config", Handler: getMailTemplateContentHandler},
+		{Method: http.MethodPut, Path: "/api/system/mail-templates/:code/content", Platform: true, Permission: "system:mail-template:update", MenuCode: "system_config", MenuName: "修改邮件模板", MenuNameEn: "Update Mail Template", AuditModule: "system.mail_template", AuditAction: "update", Handler: saveMailTemplateContentHandler},
+		{Method: http.MethodPut, Path: "/api/system/mail-templates/:code/enabled", Platform: true, Permission: "system:mail-template:update", MenuCode: "system_config", AuditModule: "system.mail_template", AuditAction: "update", Handler: setMailTemplateEnabledHandler},
+		{Method: http.MethodPost, Path: "/api/system/mail-templates/:code/reset", Platform: true, Permission: "system:mail-template:update", MenuCode: "system_config", AuditModule: "system.mail_template", AuditAction: "reset", Handler: resetMailTemplateHandler},
+		{Method: http.MethodPost, Path: "/api/system/mail-templates/:code/preview", Platform: true, Permission: "system:mail-template:query", MenuCode: "system_config", Handler: previewMailTemplateHandler},
+		{Method: http.MethodPost, Path: "/api/system/mail-templates/:code/test", Platform: true, Permission: "system:mail-template:update", RateLimit: 5, MenuCode: "system_config", AuditModule: "system.mail_template", AuditAction: "execute", Handler: testMailTemplateHandler},
 	}
 }
 

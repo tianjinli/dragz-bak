@@ -129,8 +129,8 @@ func (m *ConfigMailer) SavedConfig(ctx context.Context) (mailer.Config, error) {
 // "pending". A delivery failure never invalidates the invitation — the admin
 // copies the link manually instead. An empty to address skips SMTP. The
 // optional from address shows the inviter as the message sender.
-func (appCtx *Context) SendInviteMail(inviteID, tenantID uint64, from, to, subject, textBody, htmlBody string) {
-	_ = appCtx.SendInviteMailWithStatus(inviteID, tenantID, from, to, subject, textBody, htmlBody)
+func (appCtx *Context) SendInviteMail(inviteID, tenantID uint64, from, to, subject, textBody, htmlBody, templateCode, templateLang string) {
+	_ = appCtx.SendInviteMailWithStatus(inviteID, tenantID, from, to, subject, textBody, htmlBody, templateCode, templateLang)
 }
 
 // SendInviteMailWithStatus is the reporting variant used when the caller must
@@ -138,7 +138,7 @@ func (appCtx *Context) SendInviteMail(inviteID, tenantID uint64, from, to, subje
 // value is the status persisted on the invite row. HTMLBody wins at render
 // time when both bodies are present (see mailer.Message); the mail-log preview
 // keeps using the text body so it stays a plain one-liner.
-func (appCtx *Context) SendInviteMailWithStatus(inviteID, tenantID uint64, from, to, subject, textBody, htmlBody string) string {
+func (appCtx *Context) SendInviteMailWithStatus(inviteID, tenantID uint64, from, to, subject, textBody, htmlBody, templateCode, templateLang string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 	// The attempt start time, not the log-write time: the SMTP conversation
@@ -161,7 +161,7 @@ func (appCtx *Context) SendInviteMailWithStatus(inviteID, tenantID uint64, from,
 		if err := appCtx.Tenants.MarkInviteDelivery(ctx, inviteID, store.InviteMailSkipped, ""); err != nil {
 			logx.Errorf("invite %d mail skipped but status write failed: %v", inviteID, err)
 		}
-		appCtx.logMail(ctx, tenantID, 0, &sentAt, store.MailSourceInvite, to, subject, mailLogContent(logBody), store.MailStatusSkipped, reason)
+		appCtx.logMail(ctx, tenantID, 0, &sentAt, store.MailSourceInvite, templateCode, templateLang, to, subject, mailLogContent(logBody), store.MailStatusSkipped, reason)
 		return store.InviteMailSkipped
 	}
 
@@ -177,20 +177,20 @@ func (appCtx *Context) SendInviteMailWithStatus(inviteID, tenantID uint64, from,
 		if err := appCtx.Tenants.MarkInviteDelivery(ctx, inviteID, store.InviteMailSent, ""); err != nil {
 			logx.Errorf("invite %d delivered but status write failed: %v", inviteID, err)
 		}
-		appCtx.logMail(ctx, tenantID, configID, &sentAt, store.MailSourceInvite, to, subject, mailLogContent(logBody), store.MailStatusSent, "")
+		appCtx.logMail(ctx, tenantID, configID, &sentAt, store.MailSourceInvite, templateCode, templateLang, to, subject, mailLogContent(logBody), store.MailStatusSent, "")
 		return store.InviteMailSent
 	case errors.Is(err, mailer.ErrUnconfigured):
 		if err := appCtx.Tenants.MarkInviteDelivery(ctx, inviteID, store.InviteMailSkipped, ""); err != nil {
 			logx.Errorf("invite %d mail skipped but status write failed: %v", inviteID, err)
 		}
-		appCtx.logMail(ctx, tenantID, configID, &sentAt, store.MailSourceInvite, to, subject, mailLogContent(logBody), store.MailStatusSkipped, err.Error())
+		appCtx.logMail(ctx, tenantID, configID, &sentAt, store.MailSourceInvite, templateCode, templateLang, to, subject, mailLogContent(logBody), store.MailStatusSkipped, err.Error())
 		return store.InviteMailSkipped
 	default:
 		if err := appCtx.Tenants.MarkInviteDelivery(ctx, inviteID, store.InviteMailFailed, err.Error()); err != nil {
 			logx.Errorf("invite %d mail failed and status write also failed: %v", inviteID, err)
 		}
 		logx.Errorf("invite %d mail delivery failed: %v", inviteID, err)
-		appCtx.logMail(ctx, tenantID, configID, &sentAt, store.MailSourceInvite, to, subject, mailLogContent(logBody), store.MailStatusFailed, err.Error())
+		appCtx.logMail(ctx, tenantID, configID, &sentAt, store.MailSourceInvite, templateCode, templateLang, to, subject, mailLogContent(logBody), store.MailStatusFailed, err.Error())
 		return store.InviteMailFailed
 	}
 }
@@ -199,13 +199,14 @@ func (appCtx *Context) SendInviteMailWithStatus(inviteID, tenantID uint64, from,
 // outcome the caller is about to report. configID is the sys_mail_config
 // account the message used (0 when none — see MailLogInput.MailConfigID);
 // sentAt is the attempt start time (nil for legacy writers).
-func (appCtx *Context) logMail(ctx context.Context, tenantID, configID uint64, sentAt *time.Time, source, to, subject, content, status, message string) {
+func (appCtx *Context) logMail(ctx context.Context, tenantID, configID uint64, sentAt *time.Time, source, templateCode, templateLang, to, subject, content, status, message string) {
 	if appCtx.Tenants == nil {
 		return
 	}
 	if err := appCtx.Tenants.LogMail(ctx, store.MailLogInput{
 		TenantID: tenantID, MailConfigID: configID, Source: source, Recipient: to,
 		Subject: subject, Content: content, Status: status, Error: message, SentAt: sentAt,
+		TemplateCode: templateCode, TemplateLang: templateLang,
 	}); err != nil {
 		logx.Errorf("record mail log (%s -> %s): %v", source, to, err)
 	}

@@ -12,9 +12,9 @@ import (
 func mailConfigRows(defaultRow bool) *sqlmock.Rows {
 	return sqlmock.NewRows([]string{
 		"id", "name", "smtp_host", "smtp_port", "encryption", "username",
-		"password_encrypted", "sender_name", "sender_email", "test_to",
+		"password_encrypted", "sender_name", "sender_email",
 		"is_default", "enabled", "updated_at",
-	}).AddRow(7, "SMTP", "smtp.example.com", 465, "tls", "noreply@example.com", "", "", "", "", defaultRow, true, time.Now())
+	}).AddRow(7, "SMTP", "smtp.example.com", 465, "tls", "noreply@example.com", "", "", "", defaultRow, true, time.Now())
 }
 
 func expectMailConfigTxStart(mock sqlmock.Sqlmock) {
@@ -60,9 +60,9 @@ func TestListMailConfigsKeepsCiphertextForHandler(t *testing.T) {
 	mock.ExpectQuery(`SELECT id, name, smtp_host`).
 		WillReturnRows(sqlmock.NewRows([]string{
 			"id", "name", "smtp_host", "smtp_port", "encryption", "username",
-			"password_encrypted", "sender_name", "sender_email", "test_to",
+			"password_encrypted", "sender_name", "sender_email",
 			"is_default", "enabled", "updated_at",
-		}).AddRow(7, "SMTP", "smtp.example.com", 465, "tls", "noreply@example.com", ciphertext, "", "", "", true, true, time.Now()))
+		}).AddRow(7, "SMTP", "smtp.example.com", 465, "tls", "noreply@example.com", ciphertext, "", "", true, true, time.Now()))
 	mock.ExpectClose()
 
 	repo := NewAuthRepository(&DB{DB: db})
@@ -99,7 +99,7 @@ func TestUpdateMailConfigAlwaysWritesPassword(t *testing.T) {
 	mock.ExpectExec(`UPDATE sys_mail_config SET name`).
 		WithArgs(
 			"SMTP", "smtp.example.com", int32(465), "tls", "noreply@example.com",
-			emptyCiphertext, "", "", "", false, true, uint64(1), int64(7),
+			emptyCiphertext, "", "", false, true, uint64(1), int64(7),
 		).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
@@ -132,9 +132,9 @@ func TestSetDefaultMailConfigRejectsDisabledBackend(t *testing.T) {
 		WithArgs(int64(7)).
 		WillReturnRows(sqlmock.NewRows([]string{
 			"id", "name", "smtp_host", "smtp_port", "encryption", "username",
-			"password_encrypted", "sender_name", "sender_email", "test_to",
+			"password_encrypted", "sender_name", "sender_email",
 			"is_default", "enabled", "updated_at",
-		}).AddRow(7, "SMTP", "smtp.example.com", 465, "tls", "noreply@example.com", "", "", "", "", false, false, time.Now()))
+		}).AddRow(7, "SMTP", "smtp.example.com", 465, "tls", "noreply@example.com", "", "", "", false, false, time.Now()))
 	mock.ExpectRollback()
 	mock.ExpectClose()
 

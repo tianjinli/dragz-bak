@@ -26,6 +26,8 @@ export interface FormDrawerProps {
   initialValues?: Record<string, unknown>;
   /** Explicit dirty flag, for drawers whose form is not a single antd Form. */
   dirty?: boolean;
+  /** Header icon for the primary action. Defaults to a floppy-disk save icon. */
+  okIcon?: ReactNode;
   okText?: string;
   onClose: () => void;
   onOk: () => void | Promise<void>;
@@ -85,6 +87,7 @@ export function FormDrawer({
   dirty,
   form,
   initialValues,
+  okIcon,
   okText,
   onClose,
   onOk,
@@ -240,7 +243,7 @@ export function FormDrawer({
               <Button
                 aria-label={okLabel}
                 loading={confirmLoading}
-                icon={<Save size={15} />}
+                icon={okIcon ?? <Save size={15} />}
                 type="text"
                 onClick={() => void onOk()}
               />

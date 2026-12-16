@@ -1,4 +1,5 @@
-# routes.golden - P0 路由基线（182 条 = 19 公开 + 163 受保护）
+# routes.golden - P0 路由基线（189 条 = 19 公开 + 170 受保护）
+# 2026-12-16: 邮件模板系统新增 7 条 platform 路由（migrations/100），新按钮 system:mail-template:query/update 挂在 system_mail_template。
 # 2026-12-16: 邮件配置实体化新增 7 条 platform 路由，复用新按钮 system:config:mail。
 # 2026-12-07: 菜单/翻译/配置/认证源/存储/字典/定时任务/插件 共 47 条路由改 platform 守卫。
 #            GET /api/system/menus 例外：改为 AnyOf(system:menu:query, system:role:query)，
@@ -244,4 +245,13 @@ PUT|/api/system/tenant-configs/:key|system:tenantConfig:update|system:tenantConf
 DELETE|/api/system/tenant-configs/:key|system:tenantConfig:update|system:tenantConfig:update|protected
 # 2026-12-16: 用户管理点击租户数查看归属租户列表（platform 守卫，复用 system:user:query）
 GET|/api/system/users/:id/tenants|platform|-|protected
+# 2026-12-16: 邮件模板系统（migrations/100）
+GET|/api/system/mail-templates|platform|-|protected
+GET|/api/system/mail-templates/:code/content|platform|-|protected
+PUT|/api/system/mail-templates/:code/content|platform|system:mail-template:update|protected
+PUT|/api/system/mail-templates/:code/enabled|platform|system:mail-template:update|protected
+POST|/api/system/mail-templates/:code/reset|platform|system:mail-template:update|protected
+# 2026-12-16: preview 为只读渲染，改用 query 权限并移除审计；test 发送增加 RateLimit=5。
+POST|/api/system/mail-templates/:code/preview|platform|system:mail-template:query|protected
+POST|/api/system/mail-templates/:code/test|platform|system:mail-template:update|protected
 GET|/api/example/ping|example:ping|-|protected

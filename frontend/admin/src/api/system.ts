@@ -130,6 +130,10 @@ export interface MailLog {
   createdAt: string;
   /** 发送尝试开始时刻；历史行（099 之前）为 null */
   sentAt: string | null;
+  /** 生成该邮件的模板编码；历史行或固定测试邮件为空 */
+  templateCode?: string;
+  /** 生成该邮件的模板语言 */
+  templateLang?: string;
 }
 
 export interface MailLogQuery extends ListQuery {
@@ -200,15 +204,16 @@ export interface MailConfigRecord extends ResourceRecord {
   encryption: "tls" | "starttls";
   username: string;
   password: string;
-  testTo: string;
+  senderName: string;
+  senderEmail: string;
   isDefault: boolean;
   enabled: boolean;
 }
 export const setDefaultMailConfigApi = (id: number) =>
   apiPut<void>(`/system/mail-configs/${id}/default`);
-/** Tests the saved account only; no secret is sent in the request body. */
-export const testMailConfigApi = (id: number, to: string) =>
-  apiPost<{ success: boolean }>(`/system/mail-configs/${id}/test`, { to });
+/** Tests the saved account only; the recipient is its own sender address. */
+export const testMailConfigApi = (id: number) =>
+  apiPost<{ success: boolean }>(`/system/mail-configs/${id}/test`);
 
 export const listNoticesApi = (params?: ListQuery) =>
   apiGet<PagedResult<ResourceRecord>>("/system/notices", { params });
@@ -662,3 +667,87 @@ export const importTranslationsApi = (
 /** Deletes translation rows whose preset entity no longer exists. */
 export const purgeOrphansApi = () =>
   apiPost<{ removed: number }>("/system/translations/purge-orphans");
+
+export interface MailTemplateVariable {
+  name: string;
+  label: Record<string, string>;
+  description: Record<string, string>;
+  trusted?: boolean;
+}
+
+export interface MailTemplate {
+  code: string;
+  name: string;
+  category: string;
+  disableLocked: boolean;
+  enabled: boolean;
+  langs: string[];
+  overridden: boolean;
+  updatedAt: string | null;
+  variables: MailTemplateVariable[];
+}
+
+export interface MailTemplateContent {
+  code: string;
+  lang: string;
+  subject: string;
+  content: string;
+  textContent: string;
+  overridden: boolean;
+  defaultSubject: string;
+  defaultContent: string;
+  defaultTextContent: string;
+  variables: MailTemplateVariable[];
+}
+
+export interface MailTemplateContentPayload {
+  lang: string;
+  subject: string;
+  content: string;
+  textContent: string;
+}
+
+export interface MailTemplatePreview {
+  code: string;
+  lang: string;
+  subject: string;
+  htmlBody: string;
+  textBody: string;
+}
+
+export const listMailTemplatesApi = () =>
+  apiGet<MailTemplate[]>("/system/mail-templates");
+
+export const getMailTemplateContentApi = (code: string, lang: string) =>
+  apiGet<MailTemplateContent>(
+    `/system/mail-templates/${encodeURIComponent(code)}/content`,
+    { params: { lang } },
+  );
+
+export const saveMailTemplateContentApi = (
+  code: string,
+  data: MailTemplateContentPayload,
+) =>
+  apiPut<void>(`/system/mail-templates/${encodeURIComponent(code)}/content`, data);
+
+export const setMailTemplateEnabledApi = (code: string, enabled: boolean) =>
+  apiPut<void>(`/system/mail-templates/${encodeURIComponent(code)}/enabled`, {
+    enabled,
+  });
+
+export const resetMailTemplateApi = (code: string, lang?: string) =>
+  apiPost<void>(`/system/mail-templates/${encodeURIComponent(code)}/reset`, {
+    lang: lang ?? "",
+  });
+
+export const previewMailTemplateApi = (code: string, lang: string) =>
+  apiPost<MailTemplatePreview>(
+    `/system/mail-templates/${encodeURIComponent(code)}/preview`,
+    { lang },
+  );
+
+export const testMailTemplateApi = (code: string, to: string, lang: string) =>
+  apiPost<void>(`/system/mail-templates/${encodeURIComponent(code)}/test`, {
+    to,
+    lang,
+  });

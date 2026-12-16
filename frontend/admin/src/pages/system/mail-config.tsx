@@ -39,7 +39,6 @@ export function MailConfigPage({
         password: "",
         senderName: "",
         senderEmail: "",
-        testTo: "",
         isDefault: false,
         enabled: true,
       }}
@@ -80,12 +79,6 @@ export function MailConfigPage({
         {
           title: t("system.settings.mail.username"),
           dataIndex: "username",
-          width: 200,
-          align: "center",
-        },
-        {
-          title: t("system.settings.mail.testTo"),
-          dataIndex: "testTo",
           width: 200,
           align: "center",
         },
@@ -147,11 +140,6 @@ export function MailConfigPage({
           type: "password",
         },
         {
-          key: "testTo",
-          label: t("system.settings.mail.testTo"),
-          rules: [{ type: "email", message: t("validation.email") }],
-        },
-        {
           key: "senderName",
           label: t("system.settings.mail.senderName"),
         },
@@ -189,12 +177,7 @@ export function MailConfigPage({
           label: t("system.settings.mail.testSend"),
           reload: false,
           onClick: async (row) => {
-            const to = String(row.testTo || "").trim();
-            if (!to) {
-              void message.warning(t("system.settings.mail.testToRequired"));
-              return;
-            }
-            await testMailConfigApi(Number(row.id), to);
+            await testMailConfigApi(Number(row.id));
             void message.success(t("system.settings.mail.testSuccess"));
           },
         },

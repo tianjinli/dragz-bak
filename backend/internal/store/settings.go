@@ -145,7 +145,6 @@ type MailConfig struct {
 	Password    string    `json:"password"`
 	SenderName  string    `json:"senderName"`
 	SenderEmail string    `json:"senderEmail"`
-	TestTo      string    `json:"testTo"`
 	IsDefault   bool      `json:"isDefault"`
 	Enabled     bool      `json:"enabled"`
 	UpdatedAt   time.Time `json:"updatedAt"`
@@ -163,7 +162,6 @@ type SaveMailConfigInput struct {
 	PasswordEncrypted string
 	SenderName        string
 	SenderEmail       string
-	TestTo            string
 	IsDefault         bool
 	Enabled           bool
 }
@@ -865,7 +863,7 @@ func mapMailRow(row sqlcstore.MailConfigRow) MailConfig {
 		ID: uint64(row.ID), Name: row.Name, SmtpHost: row.SmtpHost,
 		SmtpPort: int(row.SmtpPort), Encryption: row.Encryption, Username: row.Username,
 		Password: row.PasswordEncrypted, SenderName: row.SenderName,
-		SenderEmail: row.SenderEmail, TestTo: row.TestTo,
+		SenderEmail: row.SenderEmail,
 		IsDefault: row.IsDefault, Enabled: row.Enabled, UpdatedAt: row.UpdatedAt,
 	}
 }
@@ -928,7 +926,7 @@ func (r *AuthRepository) CreateMailConfig(ctx context.Context, input SaveMailCon
 		Name: input.Name, SmtpHost: input.SmtpHost, SmtpPort: int32(input.SmtpPort),
 		Encryption: input.Encryption, Username: input.Username,
 		PasswordEncrypted: input.PasswordEncrypted, SenderName: input.SenderName,
-		SenderEmail: input.SenderEmail, TestTo: input.TestTo,
+		SenderEmail: input.SenderEmail,
 		IsDefault: input.IsDefault, Enabled: input.Enabled, CreatedBy: operatorID,
 	})
 	if err != nil {
@@ -966,7 +964,7 @@ func (r *AuthRepository) UpdateMailConfig(ctx context.Context, id uint64, input 
 		Name: input.Name, SmtpHost: input.SmtpHost, SmtpPort: int32(input.SmtpPort),
 		Encryption: input.Encryption, Username: input.Username,
 		PasswordEncrypted: input.PasswordEncrypted, SenderName: input.SenderName,
-		SenderEmail: input.SenderEmail, TestTo: input.TestTo,
+		SenderEmail: input.SenderEmail,
 		IsDefault: input.IsDefault, Enabled: input.Enabled, UpdatedBy: operatorID, ID: int64(id),
 	})
 	if err != nil {

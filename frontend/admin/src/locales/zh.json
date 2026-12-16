@@ -673,6 +673,7 @@
         "tabs": {
           "website": "网站配置",
           "mail": "邮件配置",
+          "mailTemplate": "邮件模板",
           "storage": "存储配置"
         },
         "groups": {
@@ -760,27 +761,24 @@
         "testConnection": "测试连接",
         "testSuccess": "连接测试成功"
       },
-  "mail": {
-    "title": "邮件配置",
-    "name": "配置名称",
-    "host": "SMTP 服务器",
-    "hostPlaceholder": "例如 smtp.exmail.qq.com",
-    "port": "SMTP 端口",
-    "encryption": "加密方式",
-    "username": "SMTP 账号",
-    "usernamePlaceholder": "例如 noreply@example.com",
-    "password": "SMTP 密码",
-    "senderName": "发件人",
-    "senderEmail": "发件邮箱",
-    "testTo": "测试邮箱",
-    "testToPlaceholder": "例如 admin@example.com",
-    "testToRequired": "请先在该配置中填写测试邮箱",
-    "setDefault": "设为默认",
-    "testSend": "测试邮件",
-    "testSuccess": "测试邮件已发送"
-  },
-  "validation": {
-    "required": "请输入{{field}}",
+      "mail": {
+        "title": "邮件配置",
+        "name": "配置名称",
+        "host": "SMTP 服务器",
+        "hostPlaceholder": "例如 smtp.exmail.qq.com",
+        "port": "SMTP 端口",
+        "encryption": "加密方式",
+        "username": "SMTP 账号",
+        "usernamePlaceholder": "例如 noreply@example.com",
+        "password": "SMTP 密码",
+        "senderName": "发件人",
+        "senderEmail": "发件邮箱",
+        "setDefault": "设为默认",
+        "testSend": "测试邮件",
+        "testSuccess": "测试邮件已发送"
+      },
+      "validation": {
+        "required": "请输入{{field}}",
         "accessKeyRequired": "请输入 Access Key",
         "secretKeyRequired": "请输入 Secret Key"
       },
@@ -1181,10 +1179,75 @@
         "sent": "已发送",
         "failed": "发送失败",
         "skipped": "未发送"
-      }
+      },
+      "templateCode": "模板编码",
+      "templateLang": "模板语言"
     },
     "tenantConfig": {
       "title": "租户设置"
+    },
+    "mailTemplate": {
+      "title": "邮件模板列表",
+      "name": "模板名称",
+      "code": "模板编码",
+      "category": "分类",
+      "languages": "支持语言",
+      "status": "状态",
+      "updatedAt": "更新时间",
+      "defaultTag": "默认",
+      "systemTag": "系统内置",
+      "overriddenTag": "已修改",
+      "categories": {
+        "security": "账号安全",
+        "member": "成员管理",
+        "diagnostics": "诊断测试"
+      },
+      "langs": {
+        "zh": "简体中文",
+        "en": "English"
+      },
+      "toggleSendHint": "停用后该类邮件将不再发送（如邀请邮件需手动复制链接），请确认业务影响",
+      "disableLockedHint": "安全类邮件模板不可停用",
+      "edit": "编辑",
+      "preview": "预览",
+      "reset": "恢复默认",
+      "resetTitle": "恢复默认模板「{{name}}」",
+      "resetDescription": "将清除所有语言的修改并恢复系统内置默认内容，此操作不可撤销。",
+      "resetLang": "恢复该语言默认",
+      "resetLangTitle": "恢复「{{lang}}」默认内容",
+      "resetLangDescription": "将清除该语言的所有修改并恢复系统内置默认内容，此操作不可撤销。",
+      "resetDone": "已恢复系统默认内容",
+      "saved": "邮件模板已保存",
+      "enabledUpdated": "模板状态已更新",
+      "editorTitle": "编辑邮件模板",
+      "subject": "邮件主题",
+      "subjectPlaceholder": "请输入邮件主题",
+      "subjectRequired": "请填写邮件主题",
+      "content": "邮件正文",
+      "contentPlaceholder": "请输入邮件正文",
+      "contentRequired": "请填写邮件正文",
+      "textContent": "纯文本正文",
+      "textContentPlaceholder": "请输入纯文本正文",
+      "textContentHint": "用于不支持 HTML 的邮件客户端与邮件日志预览",
+      "variables": "可用变量",
+      "variablesHint": "点击变量即可复制，粘贴到主题或正文中生效",
+      "variableCopied": "已复制变量 {{name}}",
+      "shellHint": "品牌页头与页脚由系统统一提供，此处仅编辑正文片段",
+      "loadFailed": "加载模板内容失败",
+      "saveFailed": "保存邮件模板失败",
+      "previewTitle": "预览邮件模板",
+      "previewLanguage": "预览语言",
+      "previewSubject": "主题",
+      "previewIframeTitle": "邮件内容预览",
+      "testEmail": "测试邮箱",
+      "testEmailPlaceholder": "name@example.com",
+      "testEmailRequired": "请填写测试邮箱",
+      "testEmailInvalid": "测试邮箱格式不正确",
+      "sendTest": "发送测试",
+      "send": "发送",
+      "testSent": "测试邮件已发送，可在邮件日志中查看",
+      "testFailed": "测试邮件发送失败",
+      "emptyText": "暂无邮件模板"
     }
   },
   "platform": {

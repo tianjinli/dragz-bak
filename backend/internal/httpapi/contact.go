@@ -5,8 +5,6 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
-	"fmt"
-	"html"
 	"math/big"
 	"net/http"
 	"strconv"
@@ -14,6 +12,7 @@ import (
 	"time"
 
 	"dragz-admin/backend/internal/app"
+	"dragz-admin/backend/internal/mailtemplate"
 	"dragz-admin/backend/internal/pkg/ctxkey"
 	apierrors "dragz-admin/backend/internal/pkg/errors"
 	pkgi18n "dragz-admin/backend/internal/pkg/i18n"
@@ -233,21 +232,22 @@ func deliverEmailVerifyCode(r *http.Request, ctx *app.Context, to, code string) 
 		return mailer.ErrUnconfigured
 	}
 	minutes := contactCodeTTLSeconds / 60
-	subject := mailText(r, "mail.verify_subject", "邮箱验证码", nil)
-	textBody := mailText(r, "mail.verify_body",
-		fmt.Sprintf("请输入以下验证码来验证你的邮箱。\n\n验证码\n%s\n\n该验证码 %d 分钟内有效。如果并未申请验证码，你可以忽略这封邮件。", code, minutes),
-		map[string]any{"Code": code, "Minutes": minutes},
-	)
-	htmlBody := verificationCodeHTML(
-		htmlLangTag(pkgi18n.Lang(r)),
-		mailText(r, "mail.verify_instruction", "请输入以下验证码来验证你的邮箱。", nil),
-		mailText(r, "mail.verify_code_label", "验证码", nil),
-		code,
-		mailText(r, "mail.verify_disclaimer",
-			fmt.Sprintf("该验证码 %d 分钟内有效。如果并未申请验证码，你可以忽略这封邮件。", minutes),
-			map[string]any{"Minutes": minutes},
-		),
-	)
+	lang := pkgi18n.Lang(r)
+	def, override, enabled := loadMailTemplate(r.Context(), ctx.Auth, mailtemplate.CodeEmailChange, lang)
+	if !enabled {
+		// DisableLocked prevents turning this off from the UI; if a row was
+		// flipped in the database anyway, fall back to the built-in defaults
+		// rather than breaking the security flow.
+		override = nil
+	}
+	subject, htmlBody, textBody, renderErr := mailtemplate.Render(lang, def, override, map[string]string{
+		"site_name":      mailSiteName(r.Context(), ctx.Auth, lang),
+		"code":           code,
+		"expire_minutes": strconv.Itoa(minutes),
+	})
+	if renderErr != nil {
+		return renderErr
+	}
 	tenantID, _ := ctxkey.TenantIDFrom(r.Context())
 	sentAt := time.Now()
 	configID, err := app.SendTrackedMail(r.Context(), ctx.Mailer, mailer.Message{
@@ -268,7 +268,7 @@ func deliverEmailVerifyCode(r *http.Request, ctx *app.Context, to, code string) 
 			TenantID: tenantID, MailConfigID: configID, Source: store.MailSourceVerify,
 			Recipient: to, Subject: subject,
 			Content: maskVerifyCodeInText(textBody, code), Status: status, Error: message,
-			SentAt: &sentAt,
+			SentAt: &sentAt, TemplateCode: def.Code, TemplateLang: mailtemplate.NormalizeLang(lang),
 		})
 	}
 	return err
@@ -282,31 +282,6 @@ func maskVerifyCodeInText(body, code string) string {
 		return body
 	}
 	return strings.ReplaceAll(body, code, strings.Repeat("*", len([]rune(code))))
-}
-
-// verificationCodeHTML mirrors the Meta-style verification mail: instruction,
-// code label, light-gray code box, then a short disclaimer.
-func verificationCodeHTML(lang, instruction, codeLabel, code, disclaimer string) string {
-	return fmt.Sprintf(`<!DOCTYPE html>
-<html lang="%s">
-<body style="margin:0;padding:0;background:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;color:#1c1e21;">
-  <div style="max-width:520px;margin:0 auto;padding:24px 16px;font-size:15px;line-height:1.6;">
-    <p style="margin:0 0 20px;color:#1c1e21;">%s</p>
-    <p style="margin:0 0 8px;color:#65676b;font-size:13px;">%s</p>
-    <div style="display:inline-block;padding:14px 18px;background:#f0f2f5;border-radius:8px;font-size:28px;font-weight:600;letter-spacing:0.12em;line-height:1.2;color:#1c1e21;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;">%s</div>
-    <p style="margin:20px 0 0;color:#1c1e21;">%s</p>
-  </div>
-</body>
-</html>`, html.EscapeString(lang), html.EscapeString(instruction), html.EscapeString(codeLabel), html.EscapeString(code), html.EscapeString(disclaimer))
-}
-
-// htmlLangTag maps a resolved language code to the mail document's lang
-// attribute; the source language renders as the regional tag the admin UI uses.
-func htmlLangTag(lang string) string {
-	if lang == pkgi18n.SourceLanguage {
-		return "zh-CN"
-	}
-	return lang
 }
 
 func randomDigits(n int) (string, error) {
