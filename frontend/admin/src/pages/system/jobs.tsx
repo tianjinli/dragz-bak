@@ -647,7 +647,8 @@ export function JobPage() {
           {
             title: t("common.status"),
             dataIndex: "enabled",
-            width: 100,
+            width: 120,
+            align: "center",
             ellipsis: false,
             render: (value: unknown, row: ResourceRecord) => (
               <Tooltip

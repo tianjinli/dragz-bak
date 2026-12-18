@@ -1560,9 +1560,255 @@
         ]
       }
     },
+    "/api/system/mail-configs": {
+      "get": {
+        "operationId": "get_api_system_mail-configs",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "system"
+        ]
+      },
+      "post": {
+        "operationId": "post_api_system_mail-configs",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/system/mail-configs/:id": {
+      "delete": {
+        "operationId": "delete_api_system_mail-configs__id",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "system"
+        ]
+      },
+      "put": {
+        "operationId": "put_api_system_mail-configs__id",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/system/mail-configs/:id/default": {
+      "put": {
+        "operationId": "put_api_system_mail-configs__id_default",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/system/mail-configs/:id/enabled": {
+      "put": {
+        "operationId": "put_api_system_mail-configs__id_enabled",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/system/mail-configs/:id/test": {
+      "post": {
+        "operationId": "post_api_system_mail-configs__id_test",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "system"
+        ]
+      }
+    },
     "/api/system/mail-logs": {
       "get": {
         "operationId": "get_api_system_mail-logs",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/system/mail-templates": {
+      "get": {
+        "operationId": "get_api_system_mail-templates",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/system/mail-templates/:code/content": {
+      "get": {
+        "operationId": "get_api_system_mail-templates__code_content",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "system"
+        ]
+      },
+      "put": {
+        "operationId": "put_api_system_mail-templates__code_content",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/system/mail-templates/:code/enabled": {
+      "put": {
+        "operationId": "put_api_system_mail-templates__code_enabled",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/system/mail-templates/:code/preview": {
+      "post": {
+        "operationId": "post_api_system_mail-templates__code_preview",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/system/mail-templates/:code/reset": {
+      "post": {
+        "operationId": "post_api_system_mail-templates__code_reset",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/system/mail-templates/:code/test": {
+      "post": {
+        "operationId": "post_api_system_mail-templates__code_test",
         "responses": {
           "200": {
             "description": "OK"
@@ -2488,185 +2734,9 @@
         ]
       }
     },
-    "/api/system/translations": {
+    "/api/system/upload-limit": {
       "get": {
-        "operationId": "get_api_system_translations",
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "tags": [
-          "system"
-        ]
-      },
-      "post": {
-        "operationId": "post_api_system_translations",
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "tags": [
-          "system"
-        ]
-      }
-    },
-    "/api/system/translations/:id": {
-      "delete": {
-        "operationId": "delete_api_system_translations__id",
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "tags": [
-          "system"
-        ]
-      },
-      "put": {
-        "operationId": "put_api_system_translations__id",
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "tags": [
-          "system"
-        ]
-      }
-    },
-    "/api/system/translations/candidates": {
-      "get": {
-        "operationId": "get_api_system_translations_candidates",
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "tags": [
-          "system"
-        ]
-      }
-    },
-    "/api/system/translations/code/:code": {
-      "delete": {
-        "operationId": "delete_api_system_translations_code__code",
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "tags": [
-          "system"
-        ]
-      }
-    },
-    "/api/system/translations/export": {
-      "get": {
-        "operationId": "get_api_system_translations_export",
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "tags": [
-          "system"
-        ]
-      }
-    },
-    "/api/system/translations/import": {
-      "post": {
-        "operationId": "post_api_system_translations_import",
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "tags": [
-          "system"
-        ]
-      }
-    },
-    "/api/system/translations/languages": {
-      "get": {
-        "operationId": "get_api_system_translations_languages",
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "tags": [
-          "system"
-        ]
-      }
-    },
-    "/api/system/translations/purge-orphans": {
-      "post": {
-        "operationId": "post_api_system_translations_purge-orphans",
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "tags": [
-          "system"
-        ]
-      }
-    },
-    "/api/system/translations/translate": {
-      "post": {
-        "operationId": "post_api_system_translations_translate",
+        "operationId": "get_api_system_upload-limit",
         "responses": {
           "200": {
             "description": "OK"
@@ -2805,6 +2875,24 @@
     "/api/system/users/:id/reset-password": {
       "post": {
         "operationId": "post_api_system_users__id_reset-password",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/system/users/:id/tenants": {
+      "get": {
+        "operationId": "get_api_system_users__id_tenants",
         "responses": {
           "200": {
             "description": "OK"

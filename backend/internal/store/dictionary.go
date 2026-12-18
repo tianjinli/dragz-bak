@@ -194,21 +194,6 @@ func (r *AuthRepository) UpdateDictionaryType(ctx context.Context, dictTypeID ui
 	if affected != 1 {
 		return ErrNotFound
 	}
-	if current.Code != input.Code {
-		// The type's name lives at dict.<code> (migration 047 retired the old
-		// dicttype.<code> namespace). RekeyTranslations matches the exact key,
-		// so item keys handled by the prefix rekey below are untouched here.
-		if err := r.RekeyEntityTranslations(ctx, "dict."+current.Code, "dict."+input.Code); err != nil {
-			return err
-		}
-		if _, err := r.queries.RekeyDictTranslationsByPrefix(ctx, sqlcstore.RekeyDictTranslationsByPrefixParams{
-			OldPrefix: "dict." + current.Code + ".",
-			NewPrefix: "dict." + input.Code + ".",
-			Actor:     actorID(ctx),
-		}); err != nil {
-			return err
-		}
-	}
 	r.invalidateDictCache()
 	return nil
 }
@@ -412,13 +397,6 @@ func (r *AuthRepository) UpdateDictionaryItem(ctx context.Context, itemID uint64
 		}
 	} else if err := update(r.queries); err != nil {
 		return err
-	}
-	if valueChanged {
-		if err := r.RekeyEntityTranslations(ctx,
-			"dict."+dictType.Code+"."+current.Value,
-			"dict."+dictType.Code+"."+input.Value); err != nil {
-			return err
-		}
 	}
 	r.invalidateDictCache()
 	return nil

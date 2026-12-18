@@ -29,7 +29,7 @@ func TestTenantAdminPageCodesAllowlist(t *testing.T) {
 	}
 	for _, blocked := range []string{
 		"system_user", "system_menu", "system_dict", "system_storage",
-		"system_translation", "system_plugin", "tools",
+		"system_plugin", "tools",
 		"my_messages", "system_file_recycle", "system_token", "system_webhook",
 		"platform", "organization", "settings", "operations", "platform_tenants",
 	} {

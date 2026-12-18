@@ -13,12 +13,30 @@ import (
 	"github.com/sqlc-dev/pqtype"
 )
 
+const clearDefaultMailConfigs = `-- name: ClearDefaultMailConfigs :exec
+UPDATE sys_mail_config SET is_default = FALSE WHERE deleted_at IS NULL
+`
+
+func (q *Queries) ClearDefaultMailConfigs(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, clearDefaultMailConfigs)
+	return err
+}
+
 const clearDefaultStorageConfigs = `-- name: ClearDefaultStorageConfigs :exec
 UPDATE sys_storage_config SET is_default = FALSE WHERE deleted_at IS NULL
 `
 
 func (q *Queries) ClearDefaultStorageConfigs(ctx context.Context) error {
 	_, err := q.db.ExecContext(ctx, clearDefaultStorageConfigs)
+	return err
+}
+
+const clearOtherDefaultMailConfigs = `-- name: ClearOtherDefaultMailConfigs :exec
+UPDATE sys_mail_config SET is_default = FALSE WHERE id <> $1 AND deleted_at IS NULL
+`
+
+func (q *Queries) ClearOtherDefaultMailConfigs(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, clearOtherDefaultMailConfigs, id)
 	return err
 }
 
@@ -89,6 +107,47 @@ func (q *Queries) CreateAuthProvider(ctx context.Context, arg CreateAuthProvider
 		arg.BindingRule,
 		arg.Enabled,
 		arg.Sort,
+		arg.CreatedBy,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const createMailConfig = `-- name: CreateMailConfig :one
+INSERT INTO sys_mail_config
+  (name, smtp_host, smtp_port, encryption, username, password_encrypted,
+   sender_name, sender_email, is_default, enabled, created_by, updated_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11)
+RETURNING id
+`
+
+type CreateMailConfigParams struct {
+	Name              string `json:"name"`
+	SmtpHost          string `json:"smtp_host"`
+	SmtpPort          int32  `json:"smtp_port"`
+	Encryption        string `json:"encryption"`
+	Username          string `json:"username"`
+	PasswordEncrypted string `json:"password_encrypted"`
+	SenderName        string `json:"sender_name"`
+	SenderEmail       string `json:"sender_email"`
+	IsDefault         bool   `json:"is_default"`
+	Enabled           bool   `json:"enabled"`
+	CreatedBy         uint64 `json:"created_by"`
+}
+
+func (q *Queries) CreateMailConfig(ctx context.Context, arg CreateMailConfigParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, createMailConfig,
+		arg.Name,
+		arg.SmtpHost,
+		arg.SmtpPort,
+		arg.Encryption,
+		arg.Username,
+		arg.PasswordEncrypted,
+		arg.SenderName,
+		arg.SenderEmail,
+		arg.IsDefault,
+		arg.Enabled,
 		arg.CreatedBy,
 	)
 	var id int64
@@ -279,6 +338,50 @@ func (q *Queries) GetConfigValue(ctx context.Context, configKey string) (string,
 	return config_value, err
 }
 
+const getDefaultMailConfig = `-- name: GetDefaultMailConfig :one
+SELECT id, name, smtp_host, smtp_port, encryption, username,
+  COALESCE(password_encrypted, '') AS password_encrypted, sender_name,
+  sender_email, is_default, enabled, updated_at
+FROM sys_mail_config
+WHERE is_default = TRUE AND enabled = TRUE AND deleted_at IS NULL
+LIMIT 1
+`
+
+type GetDefaultMailConfigRow struct {
+	ID                int64     `json:"id"`
+	Name              string    `json:"name"`
+	SmtpHost          string    `json:"smtp_host"`
+	SmtpPort          int32     `json:"smtp_port"`
+	Encryption        string    `json:"encryption"`
+	Username          string    `json:"username"`
+	PasswordEncrypted string    `json:"password_encrypted"`
+	SenderName        string    `json:"sender_name"`
+	SenderEmail       string    `json:"sender_email"`
+	IsDefault         bool      `json:"is_default"`
+	Enabled           bool      `json:"enabled"`
+	UpdatedAt         time.Time `json:"updated_at"`
+}
+
+func (q *Queries) GetDefaultMailConfig(ctx context.Context) (GetDefaultMailConfigRow, error) {
+	row := q.db.QueryRowContext(ctx, getDefaultMailConfig)
+	var i GetDefaultMailConfigRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.SmtpHost,
+		&i.SmtpPort,
+		&i.Encryption,
+		&i.Username,
+		&i.PasswordEncrypted,
+		&i.SenderName,
+		&i.SenderEmail,
+		&i.IsDefault,
+		&i.Enabled,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getDefaultStorageConfig = `-- name: GetDefaultStorageConfig :one
 SELECT id, name, storage_type, endpoint, bucket, region,
   COALESCE(access_key_encrypted, '') AS access_key_encrypted,
@@ -373,6 +476,61 @@ func (q *Queries) GetFeatureConfigValue(ctx context.Context, configKey string) (
 	var config_value string
 	err := row.Scan(&config_value)
 	return config_value, err
+}
+
+const getMailConfigByID = `-- name: GetMailConfigByID :one
+SELECT id, name, smtp_host, smtp_port, encryption, username,
+  COALESCE(password_encrypted, '') AS password_encrypted, sender_name,
+  sender_email, is_default, enabled, updated_at
+FROM sys_mail_config
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+type GetMailConfigByIDRow struct {
+	ID                int64     `json:"id"`
+	Name              string    `json:"name"`
+	SmtpHost          string    `json:"smtp_host"`
+	SmtpPort          int32     `json:"smtp_port"`
+	Encryption        string    `json:"encryption"`
+	Username          string    `json:"username"`
+	PasswordEncrypted string    `json:"password_encrypted"`
+	SenderName        string    `json:"sender_name"`
+	SenderEmail       string    `json:"sender_email"`
+	IsDefault         bool      `json:"is_default"`
+	Enabled           bool      `json:"enabled"`
+	UpdatedAt         time.Time `json:"updated_at"`
+}
+
+func (q *Queries) GetMailConfigByID(ctx context.Context, id int64) (GetMailConfigByIDRow, error) {
+	row := q.db.QueryRowContext(ctx, getMailConfigByID, id)
+	var i GetMailConfigByIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.SmtpHost,
+		&i.SmtpPort,
+		&i.Encryption,
+		&i.Username,
+		&i.PasswordEncrypted,
+		&i.SenderName,
+		&i.SenderEmail,
+		&i.IsDefault,
+		&i.Enabled,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getMailConfigPassword = `-- name: GetMailConfigPassword :one
+SELECT COALESCE(password_encrypted, '') AS password_encrypted
+FROM sys_mail_config WHERE id = $1 AND deleted_at IS NULL
+`
+
+func (q *Queries) GetMailConfigPassword(ctx context.Context, id int64) (string, error) {
+	row := q.db.QueryRowContext(ctx, getMailConfigPassword, id)
+	var password_encrypted string
+	err := row.Scan(&password_encrypted)
+	return password_encrypted, err
 }
 
 const getStorageConfigByID = `-- name: GetStorageConfigByID :one
@@ -771,6 +929,66 @@ func (q *Queries) ListEffectiveConfigs(ctx context.Context, tenantID uint64) ([]
 	return items, nil
 }
 
+const listMailConfigs = `-- name: ListMailConfigs :many
+SELECT id, name, smtp_host, smtp_port, encryption, username,
+  COALESCE(password_encrypted, '') AS password_encrypted, sender_name,
+  sender_email, is_default, enabled, updated_at
+FROM sys_mail_config
+WHERE deleted_at IS NULL
+ORDER BY is_default DESC, id
+`
+
+type ListMailConfigsRow struct {
+	ID                int64     `json:"id"`
+	Name              string    `json:"name"`
+	SmtpHost          string    `json:"smtp_host"`
+	SmtpPort          int32     `json:"smtp_port"`
+	Encryption        string    `json:"encryption"`
+	Username          string    `json:"username"`
+	PasswordEncrypted string    `json:"password_encrypted"`
+	SenderName        string    `json:"sender_name"`
+	SenderEmail       string    `json:"sender_email"`
+	IsDefault         bool      `json:"is_default"`
+	Enabled           bool      `json:"enabled"`
+	UpdatedAt         time.Time `json:"updated_at"`
+}
+
+func (q *Queries) ListMailConfigs(ctx context.Context) ([]ListMailConfigsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listMailConfigs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMailConfigsRow{}
+	for rows.Next() {
+		var i ListMailConfigsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.SmtpHost,
+			&i.SmtpPort,
+			&i.Encryption,
+			&i.Username,
+			&i.PasswordEncrypted,
+			&i.SenderName,
+			&i.SenderEmail,
+			&i.IsDefault,
+			&i.Enabled,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStorageConfigs = `-- name: ListStorageConfigs :many
 SELECT id, name, storage_type, endpoint, bucket, region,
   COALESCE(access_key_encrypted, '') AS access_key_encrypted,
@@ -919,6 +1137,24 @@ func (q *Queries) ListTenantOverridableConfigs(ctx context.Context, tenantID uin
 	return items, nil
 }
 
+const setMailConfigDefault = `-- name: SetMailConfigDefault :execrows
+UPDATE sys_mail_config SET is_default = TRUE, updated_by = $2, updated_at = NOW()
+WHERE id = $1 AND deleted_at IS NULL AND enabled = TRUE
+`
+
+type SetMailConfigDefaultParams struct {
+	ID        int64  `json:"id"`
+	UpdatedBy uint64 `json:"updated_by"`
+}
+
+func (q *Queries) SetMailConfigDefault(ctx context.Context, arg SetMailConfigDefaultParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setMailConfigDefault, arg.ID, arg.UpdatedBy)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const setStorageConfigDefault = `-- name: SetStorageConfigDefault :execrows
 UPDATE sys_storage_config SET is_default = TRUE, updated_by = $2, updated_at = NOW()
 WHERE id = $1 AND deleted_at IS NULL AND enabled = TRUE
@@ -949,6 +1185,25 @@ type SoftDeleteAuthProviderParams struct {
 
 func (q *Queries) SoftDeleteAuthProvider(ctx context.Context, arg SoftDeleteAuthProviderParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, softDeleteAuthProvider, arg.ID, arg.UpdatedBy)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const softDeleteMailConfig = `-- name: SoftDeleteMailConfig :execrows
+UPDATE sys_mail_config SET deleted_at = NOW(), enabled = FALSE,
+  is_default = FALSE, updated_by = $2
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+type SoftDeleteMailConfigParams struct {
+	ID        int64  `json:"id"`
+	UpdatedBy uint64 `json:"updated_by"`
+}
+
+func (q *Queries) SoftDeleteMailConfig(ctx context.Context, arg SoftDeleteMailConfigParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, softDeleteMailConfig, arg.ID, arg.UpdatedBy)
 	if err != nil {
 		return 0, err
 	}
@@ -1115,6 +1370,109 @@ type UpdateConfigValueParams struct {
 func (q *Queries) UpdateConfigValue(ctx context.Context, arg UpdateConfigValueParams) error {
 	_, err := q.db.ExecContext(ctx, updateConfigValue, arg.ConfigValue, arg.ConfigKey, arg.UpdatedBy)
 	return err
+}
+
+const updateMailConfig = `-- name: UpdateMailConfig :execrows
+UPDATE sys_mail_config SET name = $1, smtp_host = $2, smtp_port = $3,
+  encryption = $4, username = $5, sender_name = $6, sender_email = $7,
+  is_default = $8, enabled = $9, updated_by = $10
+WHERE id = $11 AND deleted_at IS NULL
+`
+
+type UpdateMailConfigParams struct {
+	Name        string `json:"name"`
+	SmtpHost    string `json:"smtp_host"`
+	SmtpPort    int32  `json:"smtp_port"`
+	Encryption  string `json:"encryption"`
+	Username    string `json:"username"`
+	SenderName  string `json:"sender_name"`
+	SenderEmail string `json:"sender_email"`
+	IsDefault   bool   `json:"is_default"`
+	Enabled     bool   `json:"enabled"`
+	UpdatedBy   uint64 `json:"updated_by"`
+	ID          int64  `json:"id"`
+}
+
+func (q *Queries) UpdateMailConfig(ctx context.Context, arg UpdateMailConfigParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateMailConfig,
+		arg.Name,
+		arg.SmtpHost,
+		arg.SmtpPort,
+		arg.Encryption,
+		arg.Username,
+		arg.SenderName,
+		arg.SenderEmail,
+		arg.IsDefault,
+		arg.Enabled,
+		arg.UpdatedBy,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const updateMailConfigStatus = `-- name: UpdateMailConfigStatus :execrows
+UPDATE sys_mail_config SET enabled = $2, updated_by = $3, updated_at = NOW()
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+type UpdateMailConfigStatusParams struct {
+	ID        int64  `json:"id"`
+	Enabled   bool   `json:"enabled"`
+	UpdatedBy uint64 `json:"updated_by"`
+}
+
+func (q *Queries) UpdateMailConfigStatus(ctx context.Context, arg UpdateMailConfigStatusParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateMailConfigStatus, arg.ID, arg.Enabled, arg.UpdatedBy)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const updateMailConfigWithPassword = `-- name: UpdateMailConfigWithPassword :execrows
+UPDATE sys_mail_config SET name = $1, smtp_host = $2, smtp_port = $3,
+  encryption = $4, username = $5, password_encrypted = $6, sender_name = $7,
+  sender_email = $8, is_default = $9, enabled = $10, updated_by = $11
+WHERE id = $12 AND deleted_at IS NULL
+`
+
+type UpdateMailConfigWithPasswordParams struct {
+	Name              string `json:"name"`
+	SmtpHost          string `json:"smtp_host"`
+	SmtpPort          int32  `json:"smtp_port"`
+	Encryption        string `json:"encryption"`
+	Username          string `json:"username"`
+	PasswordEncrypted string `json:"password_encrypted"`
+	SenderName        string `json:"sender_name"`
+	SenderEmail       string `json:"sender_email"`
+	IsDefault         bool   `json:"is_default"`
+	Enabled           bool   `json:"enabled"`
+	UpdatedBy         uint64 `json:"updated_by"`
+	ID                int64  `json:"id"`
+}
+
+func (q *Queries) UpdateMailConfigWithPassword(ctx context.Context, arg UpdateMailConfigWithPasswordParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateMailConfigWithPassword,
+		arg.Name,
+		arg.SmtpHost,
+		arg.SmtpPort,
+		arg.Encryption,
+		arg.Username,
+		arg.PasswordEncrypted,
+		arg.SenderName,
+		arg.SenderEmail,
+		arg.IsDefault,
+		arg.Enabled,
+		arg.UpdatedBy,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const updateStorageConfig = `-- name: UpdateStorageConfig :execrows
@@ -1376,269 +1734,4 @@ func (q *Queries) UpsertTenantConfig(ctx context.Context, arg UpsertTenantConfig
 		arg.UpdatedBy,
 	)
 	return err
-}
-
-// ---- sys_mail_config -------------------------------------------------------
-// Hand-synced with queries/settings.sql: this repository pins sqlc v1.31.1 and
-// regeneration rewrites positional arguments in a way that breaks the build.
-
-const mailConfigColumns = `id, name, smtp_host, smtp_port, encryption, username,
-  COALESCE(password_encrypted, '') AS password_encrypted, sender_name,
-  sender_email, is_default, enabled, updated_at`
-
-// MailConfigRow is the shared scan shape of every mail-config read.
-type MailConfigRow struct {
-	ID                int64     `json:"id"`
-	Name              string    `json:"name"`
-	SmtpHost          string    `json:"smtp_host"`
-	SmtpPort          int32     `json:"smtp_port"`
-	Encryption        string    `json:"encryption"`
-	Username          string    `json:"username"`
-	PasswordEncrypted string    `json:"password_encrypted"`
-	SenderName        string    `json:"sender_name"`
-	SenderEmail       string    `json:"sender_email"`
-	IsDefault         bool      `json:"is_default"`
-	Enabled           bool      `json:"enabled"`
-	UpdatedAt         time.Time `json:"updated_at"`
-}
-
-func scanMailConfigRow(row interface{ Scan(...any) error }) (MailConfigRow, error) {
-	var item MailConfigRow
-	err := row.Scan(
-		&item.ID, &item.Name, &item.SmtpHost, &item.SmtpPort, &item.Encryption,
-		&item.Username, &item.PasswordEncrypted, &item.SenderName,
-		&item.SenderEmail,
-		&item.IsDefault, &item.Enabled, &item.UpdatedAt,
-	)
-	return item, err
-}
-
-const listMailConfigs = `-- name: ListMailConfigs :many
-SELECT ` + mailConfigColumns + `
-FROM sys_mail_config
-WHERE deleted_at IS NULL
-ORDER BY is_default DESC, id
-`
-
-func (q *Queries) ListMailConfigs(ctx context.Context) ([]MailConfigRow, error) {
-	rows, err := q.db.QueryContext(ctx, listMailConfigs)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []MailConfigRow{}
-	for rows.Next() {
-		item, err := scanMailConfigRow(rows)
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, item)
-	}
-	return items, rows.Err()
-}
-
-const getMailConfigByID = `-- name: GetMailConfigByID :one
-SELECT ` + mailConfigColumns + `
-FROM sys_mail_config
-WHERE id = $1 AND deleted_at IS NULL
-`
-
-func (q *Queries) GetMailConfigByID(ctx context.Context, id int64) (MailConfigRow, error) {
-	return scanMailConfigRow(q.db.QueryRowContext(ctx, getMailConfigByID, id))
-}
-
-const getDefaultMailConfig = `-- name: GetDefaultMailConfig :one
-SELECT ` + mailConfigColumns + `
-FROM sys_mail_config
-WHERE is_default = TRUE AND enabled = TRUE AND deleted_at IS NULL
-LIMIT 1
-`
-
-func (q *Queries) GetDefaultMailConfig(ctx context.Context) (MailConfigRow, error) {
-	return scanMailConfigRow(q.db.QueryRowContext(ctx, getDefaultMailConfig))
-}
-
-const getMailConfigPassword = `-- name: GetMailConfigPassword :one
-SELECT COALESCE(password_encrypted, '') AS password_encrypted
-FROM sys_mail_config WHERE id = $1 AND deleted_at IS NULL
-`
-
-func (q *Queries) GetMailConfigPassword(ctx context.Context, id int64) (string, error) {
-	var password string
-	err := q.db.QueryRowContext(ctx, getMailConfigPassword, id).Scan(&password)
-	return password, err
-}
-
-const clearDefaultMailConfigs = `-- name: ClearDefaultMailConfigs :exec
-UPDATE sys_mail_config SET is_default = FALSE WHERE deleted_at IS NULL
-`
-
-func (q *Queries) ClearDefaultMailConfigs(ctx context.Context) error {
-	_, err := q.db.ExecContext(ctx, clearDefaultMailConfigs)
-	return err
-}
-
-const clearOtherDefaultMailConfigs = `-- name: ClearOtherDefaultMailConfigs :exec
-UPDATE sys_mail_config SET is_default = FALSE WHERE id <> $1 AND deleted_at IS NULL
-`
-
-func (q *Queries) ClearOtherDefaultMailConfigs(ctx context.Context, id int64) error {
-	_, err := q.db.ExecContext(ctx, clearOtherDefaultMailConfigs, id)
-	return err
-}
-
-const updateMailConfigStatus = `-- name: UpdateMailConfigStatus :execrows
-UPDATE sys_mail_config SET enabled = $2, updated_by = $3, updated_at = NOW()
-WHERE id = $1 AND deleted_at IS NULL
-`
-
-type UpdateMailConfigStatusParams struct {
-	ID        int64  `json:"id"`
-	Enabled   bool   `json:"enabled"`
-	UpdatedBy uint64 `json:"updated_by"`
-}
-
-func (q *Queries) UpdateMailConfigStatus(ctx context.Context, arg UpdateMailConfigStatusParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, updateMailConfigStatus, arg.ID, arg.Enabled, arg.UpdatedBy)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
-const setMailConfigDefault = `-- name: SetMailConfigDefault :execrows
-UPDATE sys_mail_config SET is_default = TRUE, updated_by = $2, updated_at = NOW()
-WHERE id = $1 AND deleted_at IS NULL AND enabled = TRUE
-`
-
-type SetMailConfigDefaultParams struct {
-	ID        int64  `json:"id"`
-	UpdatedBy uint64 `json:"updated_by"`
-}
-
-func (q *Queries) SetMailConfigDefault(ctx context.Context, arg SetMailConfigDefaultParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, setMailConfigDefault, arg.ID, arg.UpdatedBy)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
-const createMailConfig = `-- name: CreateMailConfig :one
-INSERT INTO sys_mail_config
-  (name, smtp_host, smtp_port, encryption, username, password_encrypted,
-   sender_name, sender_email, is_default, enabled, created_by, updated_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11)
-RETURNING id
-`
-
-type CreateMailConfigParams struct {
-	Name              string `json:"name"`
-	SmtpHost          string `json:"smtp_host"`
-	SmtpPort          int32  `json:"smtp_port"`
-	Encryption        string `json:"encryption"`
-	Username          string `json:"username"`
-	PasswordEncrypted string `json:"password_encrypted"`
-	SenderName        string `json:"sender_name"`
-	SenderEmail       string `json:"sender_email"`
-	IsDefault         bool   `json:"is_default"`
-	Enabled           bool   `json:"enabled"`
-	CreatedBy         uint64 `json:"created_by"`
-}
-
-func (q *Queries) CreateMailConfig(ctx context.Context, arg CreateMailConfigParams) (int64, error) {
-	var id int64
-	err := q.db.QueryRowContext(ctx, createMailConfig,
-		arg.Name, arg.SmtpHost, arg.SmtpPort, arg.Encryption, arg.Username,
-		arg.PasswordEncrypted, arg.SenderName, arg.SenderEmail,
-		arg.IsDefault, arg.Enabled, arg.CreatedBy,
-	).Scan(&id)
-	return id, err
-}
-
-const updateMailConfig = `-- name: UpdateMailConfig :execrows
-UPDATE sys_mail_config SET name = $1, smtp_host = $2, smtp_port = $3,
-  encryption = $4, username = $5, sender_name = $6, sender_email = $7,
-  is_default = $8, enabled = $9, updated_by = $10
-WHERE id = $11 AND deleted_at IS NULL
-`
-
-type UpdateMailConfigParams struct {
-	Name        string `json:"name"`
-	SmtpHost    string `json:"smtp_host"`
-	SmtpPort    int32  `json:"smtp_port"`
-	Encryption  string `json:"encryption"`
-	Username    string `json:"username"`
-	SenderName  string `json:"sender_name"`
-	SenderEmail string `json:"sender_email"`
-	IsDefault   bool   `json:"is_default"`
-	Enabled     bool   `json:"enabled"`
-	UpdatedBy   uint64 `json:"updated_by"`
-	ID          int64  `json:"id"`
-}
-
-func (q *Queries) UpdateMailConfig(ctx context.Context, arg UpdateMailConfigParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, updateMailConfig,
-		arg.Name, arg.SmtpHost, arg.SmtpPort, arg.Encryption, arg.Username,
-		arg.SenderName, arg.SenderEmail, arg.IsDefault,
-		arg.Enabled, arg.UpdatedBy, arg.ID,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
-const updateMailConfigWithPassword = `-- name: UpdateMailConfigWithPassword :execrows
-UPDATE sys_mail_config SET name = $1, smtp_host = $2, smtp_port = $3,
-  encryption = $4, username = $5, password_encrypted = $6, sender_name = $7,
-  sender_email = $8, is_default = $9, enabled = $10, updated_by = $11
-WHERE id = $12 AND deleted_at IS NULL
-`
-
-type UpdateMailConfigWithPasswordParams struct {
-	Name              string `json:"name"`
-	SmtpHost          string `json:"smtp_host"`
-	SmtpPort          int32  `json:"smtp_port"`
-	Encryption        string `json:"encryption"`
-	Username          string `json:"username"`
-	PasswordEncrypted string `json:"password_encrypted"`
-	SenderName        string `json:"sender_name"`
-	SenderEmail       string `json:"sender_email"`
-	IsDefault         bool   `json:"is_default"`
-	Enabled           bool   `json:"enabled"`
-	UpdatedBy         uint64 `json:"updated_by"`
-	ID                int64  `json:"id"`
-}
-
-func (q *Queries) UpdateMailConfigWithPassword(ctx context.Context, arg UpdateMailConfigWithPasswordParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, updateMailConfigWithPassword,
-		arg.Name, arg.SmtpHost, arg.SmtpPort, arg.Encryption, arg.Username,
-		arg.PasswordEncrypted, arg.SenderName, arg.SenderEmail,
-		arg.IsDefault, arg.Enabled,
-		arg.UpdatedBy, arg.ID,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
-const softDeleteMailConfig = `-- name: SoftDeleteMailConfig :execrows
-UPDATE sys_mail_config SET deleted_at = NOW(), enabled = FALSE,
-  is_default = FALSE, updated_by = $2
-WHERE id = $1 AND deleted_at IS NULL
-`
-
-type SoftDeleteMailConfigParams struct {
-	ID        int64  `json:"id"`
-	UpdatedBy uint64 `json:"updated_by"`
-}
-
-func (q *Queries) SoftDeleteMailConfig(ctx context.Context, arg SoftDeleteMailConfigParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, softDeleteMailConfig, arg.ID, arg.UpdatedBy)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
 }

@@ -46,7 +46,6 @@ func (Plugin) Meta() plugin.Meta {
 			{
 				Code:      "example_page",
 				Name:      "示例插件",
-				NameEn:    "Example Plugin",
 				RoutePath: "/example",
 				Component: "/example/index",
 				Icon:      "lucide:puzzle",
@@ -70,11 +69,7 @@ func (Plugin) Routes() []plugin.Route {
 			// so the page is declared explicitly.
 			MenuCode: "example_page",
 			MenuName: "连通性检查",
-			// A Chinese override cannot derive its English twin, so the English
-			// label is declared next to it; the sync seeds it into
-			// sys_translation as perm.example:ping.
-			MenuNameEn: "Connectivity Check",
-			Handler:    pingHandler,
+			Handler:  pingHandler,
 		},
 	}
 }

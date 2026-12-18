@@ -46,13 +46,6 @@ func listDepartmentsHandler(ctx *app.Context) http.HandlerFunc {
 			fail(w, r, http.StatusInternalServerError, 50000, "errors.dept_list_failed")
 			return
 		}
-		items = localizePreset(r, ctx.Auth, items,
-			func(d store.Department) []string { return []string{"dept." + d.Code} },
-			func(d *store.Department, v map[string]string) {
-				if s, ok := v["dept."+d.Code]; ok {
-					d.Name = s
-				}
-			})
 		ok(w, r, items)
 	}
 }
@@ -70,20 +63,9 @@ func createDepartmentHandler(ctx *app.Context) http.HandlerFunc {
 			return
 		}
 		input := departmentInput(req)
-		save, err := preparePresetSave(ctx.Auth, r, presetTextEdit{
-			Namespace: "dept", Prefix: "dept", Code: input.Code, Name: input.Name,
-		})
-		if err != nil {
-			fail(w, r, http.StatusInternalServerError, 50000, "errors.translation_save_failed")
-			return
-		}
 		id, err := ctx.Auth.CreateDepartment(r.Context(), input)
 		if err != nil {
 			writeOrganizationError(w, r, err, "subjects.department")
-			return
-		}
-		if err := save.Apply(r.Context()); err != nil {
-			fail(w, r, http.StatusInternalServerError, 50000, "errors.translation_save_failed")
 			return
 		}
 		ok(w, r, map[string]uint64{"id": id})
@@ -107,20 +89,8 @@ func updateDepartmentHandler(ctx *app.Context) http.HandlerFunc {
 			return
 		}
 		input := departmentInput(req)
-		save, err := preparePresetSave(ctx.Auth, r, presetTextEdit{
-			Namespace: "dept", Prefix: "dept", ID: id, Code: input.Code, Name: input.Name,
-		})
-		if err != nil {
-			fail(w, r, http.StatusInternalServerError, 50000, "errors.translation_save_failed")
-			return
-		}
-		input.Name = save.SourceName()
 		if err := ctx.Auth.UpdateDepartment(r.Context(), id, input); err != nil {
 			writeOrganizationError(w, r, err, "subjects.department")
-			return
-		}
-		if err := save.Apply(r.Context()); err != nil {
-			fail(w, r, http.StatusInternalServerError, 50000, "errors.translation_save_failed")
 			return
 		}
 		ok(w, r, map[string]bool{"success": true})
@@ -190,18 +160,6 @@ func listPositionsHandler(ctx *app.Context) http.HandlerFunc {
 			fail(w, r, http.StatusInternalServerError, 50000, "errors.position_list_failed")
 			return
 		}
-		items = localizePreset(r, ctx.Auth, items,
-			func(p store.Position) []string {
-				return []string{"post." + p.Code, "post." + p.Code + ".remark"}
-			},
-			func(p *store.Position, v map[string]string) {
-				if s, ok := v["post."+p.Code]; ok {
-					p.Name = s
-				}
-				if s, ok := v["post."+p.Code+".remark"]; ok {
-					p.Remark = s
-				}
-			})
 		ok(w, r, map[string]any{"items": items, "total": total, "page": page, "pageSize": pageSize})
 	}
 }
@@ -213,18 +171,9 @@ func createPositionHandler(ctx *app.Context) http.HandlerFunc {
 			return
 		}
 		input := positionInput(req)
-		save, err := preparePresetSave(ctx.Auth, r, positionPresetEdit(0, input))
-		if err != nil {
-			fail(w, r, http.StatusInternalServerError, 50000, "errors.translation_save_failed")
-			return
-		}
 		id, err := ctx.Auth.CreatePosition(r.Context(), input)
 		if err != nil {
 			writeOrganizationError(w, r, err, "subjects.position")
-			return
-		}
-		if err := save.Apply(r.Context()); err != nil {
-			fail(w, r, http.StatusInternalServerError, 50000, "errors.translation_save_failed")
 			return
 		}
 		ok(w, r, map[string]uint64{"id": id})
@@ -243,30 +192,11 @@ func updatePositionHandler(ctx *app.Context) http.HandlerFunc {
 			return
 		}
 		input := positionInput(req)
-		save, err := preparePresetSave(ctx.Auth, r, positionPresetEdit(id, input))
-		if err != nil {
-			fail(w, r, http.StatusInternalServerError, 50000, "errors.translation_save_failed")
-			return
-		}
-		input.Name, input.Remark = save.SourceName(), save.SourceRemark()
 		if err := ctx.Auth.UpdatePosition(r.Context(), id, input); err != nil {
 			writeOrganizationError(w, r, err, "subjects.position")
 			return
 		}
-		if err := save.Apply(r.Context()); err != nil {
-			fail(w, r, http.StatusInternalServerError, 50000, "errors.translation_save_failed")
-			return
-		}
 		ok(w, r, map[string]bool{"success": true})
-	}
-}
-
-// positionPresetEdit describes a position save: like a role, it translates both
-// its name and its remark.
-func positionPresetEdit(id uint64, input store.SavePositionInput) presetTextEdit {
-	return presetTextEdit{
-		Namespace: "post", Prefix: "post", ID: id,
-		Code: input.Code, Name: input.Name, Remark: input.Remark, HasRemark: true,
 	}
 }
 

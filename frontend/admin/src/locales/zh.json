@@ -245,7 +245,7 @@
     "featurePermTitle": "细粒度权限",
     "featurePermDesc": "Casbin 权限码精确到菜单与按钮，路由表是唯一真源。",
     "featureI18nTitle": "多语言支持",
-    "featureI18nDesc": "前后端共用 i18n 文案键，翻译管理里只填中文即可自动补全英文。",
+    "featureI18nDesc": "前后端共用 i18n 文案键，界面与预设数据的中英文文案都在语言包里维护。",
     "loginFailed": "登录失败",
     "captcha": "滑块验证",
     "captchaTitle": "安全验证",
@@ -781,39 +781,6 @@
         "required": "请输入{{field}}",
         "accessKeyRequired": "请输入 Access Key",
         "secretKeyRequired": "请输入 Secret Key"
-      },
-      "translation": {
-        "title": "翻译管理",
-        "createTitle": "新增翻译",
-        "editTitle": "编辑翻译",
-        "allNamespaces": "全部",
-        "namespaces": {
-          "menu": "菜单",
-          "perm": "权限",
-          "dict": "字典"
-        },
-        "languages": {
-          "zhCN": "中文",
-          "en": "英文"
-        },
-        "key": "标识",
-        "stale": "待复核",
-        "export": "导出",
-        "exportTip": "导出本组",
-        "exportFailed": "导出失败",
-        "import": "导入",
-        "importTip": "导入本组",
-        "importResult": "已导入 {{imported}} 条，跳过 {{skipped}} 条",
-        "importFailed": "导入失败，请检查 Excel 格式",
-        "purge": "清理孤儿",
-        "purgeTip": "清理全部孤儿",
-        "purgeConfirm": "删除全部分组中预置数据已不存在的翻译记录？",
-        "purgeResult": "已清理 {{removed}} 条",
-        "purgeFailed": "清理失败",
-        "untranslated": "未翻译",
-        "translateAll": "用当前{{language}}文本翻译成其他所有语言",
-        "translateEmpty": "先填写要翻译的文本",
-        "autoTranslateFailed": "自动翻译暂不可用，请手动填写译文"
       }
     },
     "tools": {

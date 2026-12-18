@@ -24,13 +24,8 @@ type Route struct {
 	MenuCode string
 	// MenuName overrides the generated label. Empty = derive it.
 	MenuName string
-	// MenuNameEn overrides the generated English label. Empty falls back to
-	// MenuName (a Chinese-only override) and then to the derived English name.
-	// A route that overrides its Chinese label has no way to derive the
-	// English one, so without this field its button would ship untranslated.
-	MenuNameEn string
-	Method     string
-	Path       string
+	Method   string
+	Path     string
 	// Builtin decides how an unresolvable parent is handled: a core route
 	// without a page is a bug, a plugin route may simply be awaiting its
 	// migration.
@@ -41,16 +36,17 @@ type Route struct {
 type Button struct {
 	Code string
 	Name string
-	// NameEn is the English label seeded into sys_translation at sync time.
-	// It is a starting value only: the seed insert is absent-on-conflict, so
-	// administrator-edited translations are never clobbered.
-	NameEn    string
 	Method    string
 	Path      string
 	PluginID  string
 	ParentID  uint64
 	ParentKey string
 	Sort      int
+	// GrantFrom names the permission code this button was split out of. The
+	// first time the button row is created, the startup sync copies the source
+	// code's role and plan grants onto it so existing roles keep the access
+	// the shared code used to imply. Empty for codes that were never shared.
+	GrantFrom string
 }
 
 // Unresolved reports a permission code whose owning page could not be found.
@@ -89,13 +85,13 @@ func Build(routes []Route, menuIDs map[string]uint64) (buttons []Button, unresol
 			buttons = append(buttons, Button{
 				Code:      code,
 				Name:      Name(route, code),
-				NameEn:    NameEn(route, code),
 				Method:    route.Method,
 				Path:      route.Path,
 				PluginID:  route.PluginID,
 				ParentID:  parentID,
 				ParentKey: parentKey,
 				Sort:      perParent[parentID] * 10,
+				GrantFrom: splitGrantSources[code],
 			})
 		}
 	}
@@ -161,35 +157,154 @@ func Name(route Route, code string) string {
 	return nameFrom(code, actionTemplates, nounLabels)
 }
 
-// NameEn is the English twin of Name. MenuNameEn wins; a route that overrides
-// only MenuName keeps that text, because deriving an English name from an
-// unknown segment set is not possible — the sync then skips seeding a
-// translation for it (see store.SyncPermissionMenus) instead of storing the
-// Chinese label as English.
-func NameEn(route Route, code string) string {
-	if route.MenuNameEn != "" {
-		return route.MenuNameEn
-	}
-	if route.MenuName != "" {
-		return route.MenuName
-	}
-	return nameFrom(code, actionTemplatesEn, nounLabelsEn)
+// splitGrantSources maps every permission code that was split out of a shared
+// code back to that source code. When the startup sync inserts one of these
+// buttons for the first time, it copies the source button's sys_role_menu and
+// sys_plan_menu grants onto the new row. That keeps the split invisible to
+// existing roles and plans: whoever could call the shared route before can
+// still call it now, and administrators can afterwards grant the new buttons
+// individually. The copy only runs on first insert, so a later intentional
+// revocation is never re-granted on the next boot.
+var splitGrantSources = map[string]string{
+	// users
+	"system:user:detail":  "system:user:query",
+	"system:user:tenants": "system:user:query",
+	"system:user:status":  "system:user:update",
+	// organization
+	"system:department:status": "system:department:update",
+	"system:position:status":   "system:position:update",
+	"system:role:status":       "system:role:update",
+	"system:role:grants":       "system:role:query",
+	// menus
+	"system:menu:update":  "system:menu:manage",
+	"system:menu:status":  "system:menu:manage",
+	"system:menu:visible": "system:menu:manage",
+	"system:menu:delete":  "system:menu:manage",
+	// configs / providers / storage / mail
+	"system:config:test-mail":            "system:config:update",
+	"system:config:auth-provider:create": "system:config:auth-provider",
+	"system:config:auth-provider:update": "system:config:auth-provider",
+	"system:config:auth-provider:status": "system:config:auth-provider",
+	"system:config:auth-provider:delete": "system:config:auth-provider",
+	"system:config:storage:create":       "system:config:storage",
+	"system:config:storage:update":       "system:config:storage",
+	"system:config:storage:status":       "system:config:storage",
+	"system:config:storage:default":      "system:config:storage",
+	"system:config:storage:delete":       "system:config:storage",
+	"system:config:storage:test":         "system:config:storage",
+	"system:config:mail:create":          "system:config:mail",
+	"system:config:mail:update":          "system:config:mail",
+	"system:config:mail:status":          "system:config:mail",
+	"system:config:mail:default":         "system:config:mail",
+	"system:config:mail:delete":          "system:config:mail",
+	"system:config:mail:test":            "system:config:mail",
+	// dictionaries
+	"system:dict:item:query": "system:dict:query",
+	// notices
+	"system:notice:targets":    "system:notice:query",
+	"system:notice:detail":     "system:notice:query",
+	"system:notice:update":     "system:notice:manage",
+	"system:notice:publish":    "system:notice:manage",
+	"system:notice:revoke":     "system:notice:manage",
+	"system:notice:delete":     "system:notice:manage",
+	"system:notification:test": "system:notice:manage",
+	// files
+	"system:file:detail":           "system:file:query",
+	"system:file:download":         "system:file:query",
+	"system:file:upload-url":       "system:file:upload",
+	"system:file:rename":           "system:file:upload",
+	"system:file:reference":        "system:file:upload",
+	"system:file:delete-reference": "system:file:delete",
+	// sessions / logs
+	"system:session:revoke-batch":  "system:session:manage",
+	"system:session:revoke-user":   "system:session:manage",
+	"system:session:revoke":        "system:session:manage",
+	"system:operation-log:options": "system:operation-log:query",
+	// jobs
+	"system:job:runtime": "system:job:manage",
+	"system:job:create":  "system:job:manage",
+	"system:job:update":  "system:job:manage",
+	"system:job:delete":  "system:job:manage",
+	"system:job:run":     "system:job:manage",
+	"system:job:logs":    "system:job:manage",
+	// plugins
+	"system:plugin:uninstall": "system:plugin:manage",
+	"system:plugin:install":   "system:plugin:manage",
+	// platform tenants / plans
+	"platform:tenant:subscription":         "platform:tenant:update",
+	"platform:tenant:schedule-purge":       "platform:tenant:update",
+	"platform:tenant:cancel-purge":         "platform:tenant:update",
+	"platform:tenant:slug":                 "platform:tenant:update",
+	"platform:tenant:add-domain":           "platform:tenant:update",
+	"platform:tenant:verify-domain":        "platform:tenant:update",
+	"platform:tenant:remove-domain":        "platform:tenant:update",
+	"platform:tenant:info":                 "platform:tenant:update",
+	"platform:tenant:domains":              "platform:tenant:query",
+	"platform:tenant:revoke-impersonation": "platform:tenant:manage",
+	"platform:tenant:export":               "platform:tenant:manage",
+	"platform:plan:status":                 "platform:plan:update",
+	// tenant membership / invites
+	"system:member:invite:query":  "system:member:query",
+	"system:member:invite:create": "system:member:invite",
+	"system:member:invite:delete": "system:member:invite",
+	// tenant config / mail templates
+	"system:tenantConfig:reset":    "system:tenantConfig:update",
+	"system:mail-template:content": "system:mail-template:query",
+	"system:mail-template:preview": "system:mail-template:query",
+	"system:mail-template:status":  "system:mail-template:update",
+	"system:mail-template:reset":   "system:mail-template:update",
+	"system:mail-template:test":    "system:mail-template:update",
 }
 
 // actionTemplates maps the trailing code segment to a label template.
 // These labels seed sys_menu.name (admin-editable data) at startup, so they
 // stay in the seed language rather than going through i18n.
 var actionTemplates = map[string]string{
-	"query":          "查询%s",
-	"create":         "新增%s",
-	"update":         "修改%s",
-	"delete":         "删除%s",
-	"manage":         "%s管理",
-	"grant":          "%s授权",
-	"upload":         "上传%s",
-	"reset-password": "重置%s密码",
-	"force-logout":   "%s强制下线",
-	"invite":         "邀请%s",
+	"query":                "查询%s",
+	"create":               "新增%s",
+	"update":               "修改%s",
+	"delete":               "删除%s",
+	"manage":               "%s管理",
+	"grant":                "%s授权",
+	"upload":               "上传%s",
+	"reset-password":       "重置%s密码",
+	"force-logout":         "%s强制下线",
+	"invite":               "邀请%s",
+	"detail":               "查看%s详情",
+	"tenants":              "查看%s所属租户",
+	"status":               "修改%s状态",
+	"grants":               "查看%s授权",
+	"visible":              "修改%s可见性",
+	"targets":              "查询%s对象",
+	"publish":              "发布%s",
+	"revoke":               "撤回%s",
+	"download":             "下载%s",
+	"upload-url":           "获取%s上传地址",
+	"rename":               "重命名%s",
+	"reference":            "添加%s引用",
+	"delete-reference":     "删除%s引用",
+	"revoke-batch":         "批量撤销%s",
+	"options":              "查询%s筛选项",
+	"runtime":              "查询%s运行状态",
+	"run":                  "立即执行%s",
+	"logs":                 "查询%s日志",
+	"install":              "安装%s",
+	"uninstall":            "卸载%s",
+	"subscription":         "修改%s订阅",
+	"schedule-purge":       "安排%s销毁",
+	"cancel-purge":         "取消%s销毁",
+	"slug":                 "修改%s标识",
+	"add-domain":           "添加%s域名",
+	"verify-domain":        "验证%s域名",
+	"remove-domain":        "删除%s域名",
+	"revoke-impersonation": "撤销%s模拟登录",
+	"info":                 "修改%s信息",
+	"domains":              "查询%s域名",
+	"reset":                "重置%s",
+	"test":                 "测试%s",
+	"preview":              "预览%s",
+	"content":              "查询%s内容",
+	"default":              "设置%s为默认",
 }
 
 // nounLabels maps the object part of a permission code to Chinese. Multi
@@ -208,6 +323,7 @@ var nounLabels = map[string]string{
 	"config:storage":       "存储配置",
 	"config:mail":          "邮件配置",
 	"notice":               "公告",
+	"notification":         "通知",
 	"file":                 "文件",
 	"login-log":            "登录日志",
 	"operation-log":        "操作日志",
@@ -215,61 +331,17 @@ var nounLabels = map[string]string{
 	"session":              "会话",
 	"job":                  "定时任务",
 	"plugin":               "插件",
-	"translation":          "翻译",
 	"member":               "成员",
+	"member:invite":        "成员邀请",
 	"tenant":               "租户",
 	"tenantConfig":         "租户设置",
 	"plan":                 "套餐",
+	"mail-template":        "邮件模板",
 }
 
-// actionTemplatesEn is the English twin of actionTemplates. Both label sets
-// seed sys_translation at sync time; the stored Chinese name stays in
-// sys_menu.name and English lives in the translation table, so an
-// administrator can rename either language independently.
-var actionTemplatesEn = map[string]string{
-	"query":          "Query %s",
-	"create":         "Create %s",
-	"update":         "Update %s",
-	"delete":         "Delete %s",
-	"manage":         "%s Management",
-	"grant":          "Grant %s",
-	"upload":         "Upload %s",
-	"reset-password": "Reset %s password",
-	"force-logout":   "Force %s offline",
-	"invite":         "Invite %s",
-}
-
-// nounLabelsEn is the English twin of nounLabels.
-var nounLabelsEn = map[string]string{
-	"user":                 "User",
-	"department":           "Department",
-	"position":             "Position",
-	"role":                 "Role",
-	"menu":                 "Menu",
-	"dict":                 "Dictionary",
-	"dict:item":            "Dictionary Item",
-	"config":               "Config",
-	"config:auth-provider": "Third-party Login",
-	"config:storage":       "Storage Config",
-	"config:mail":          "Mail Config",
-	"notice":               "Notice",
-	"file":                 "File",
-	"login-log":            "Login Log",
-	"operation-log":        "Operation Log",
-	"mail-log":             "Mail Log",
-	"session":              "Session",
-	"job":                  "Scheduled Job",
-	"plugin":               "Plugin",
-	"translation":          "Translation",
-	"member":               "Member",
-	"tenant":               "Tenant",
-	"tenantConfig":         "Tenant Setting",
-	"plan":                 "Plan",
-}
-
-// nameFrom builds a label with the given template/noun tables. Shared by
-// Name (Chinese, stored in sys_menu.name) and NameEn (English, stored in
-// sys_translation); the route's overrides are applied by those two callers.
+// nameFrom builds a label with the given template/noun tables. Name calls it
+// for the Chinese label stored in sys_menu.name; the route's MenuName override
+// is applied by that caller.
 func nameFrom(code string, actionTemplates, nounLabels map[string]string) string {
 	segments := strings.Split(code, ":")
 	if len(segments) < 2 {

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 
-	"dragz-admin/backend/internal/auditlog"
 	"dragz-admin/backend/internal/menuperm"
 	sqlcstore "dragz-admin/backend/internal/store/sqlc"
 )
@@ -65,6 +64,7 @@ func syncPermissionMenus(ctx context.Context, tx *Tx, buttons []menuperm.Button)
 		// Revive first: an existing row (live, or retired by an earlier sync)
 		// keeps its id, and therefore its grants. Only a code the sync has
 		// never seen needs an INSERT.
+		inserted := false
 		_, err := q.RevivePermissionButton(ctx, sqlcstore.RevivePermissionButtonParams{
 			ParentID: button.ParentID,
 			Method:   button.Method,
@@ -91,21 +91,26 @@ func syncPermissionMenus(ctx context.Context, tx *Tx, buttons []menuperm.Button)
 				}
 				return fmt.Errorf("sync permission %q: %w", button.Code, err)
 			}
+			inserted = true
 		} else if err != nil {
 			return fmt.Errorf("sync permission %q: %w", button.Code, err)
 		}
-		// Seed the English label into sys_translation. Absent-on-conflict:
-		// once an administrator edits the translation (or a previous run
-		// wrote it) the compiled-in default never overwrites it. Skipped for
-		// codes without a derived English label (raw-code fallbacks and
-		// MenuName overrides, where the plugin seeds its own).
-		if en := button.NameEn; en != "" && en != button.Name && en != button.Code {
-			if err := q.UpsertTranslationIfAbsent(ctx, sqlcstore.UpsertTranslationIfAbsentParams{
-				Code:  "perm." + button.Code,
-				Lang:  "en",
-				Value: en,
+		// A code split out of a shared permission inherits the shared
+		// button's role and plan grants on first insert. The source code is
+		// declared earlier in the route table, so its row is already live in
+		// this transaction. Only new rows copy: a revive keeps its own grants.
+		if inserted && button.GrantFrom != "" {
+			if err := q.CopyPermissionButtonRoleGrants(ctx, sqlcstore.CopyPermissionButtonRoleGrantsParams{
+				SrcCode: button.GrantFrom,
+				DstCode: button.Code,
 			}); err != nil {
-				return fmt.Errorf("seed translation %q: %w", button.Code, err)
+				return fmt.Errorf("inherit role grants for %q from %q: %w", button.Code, button.GrantFrom, err)
+			}
+			if err := q.CopyPermissionButtonPlanGrants(ctx, sqlcstore.CopyPermissionButtonPlanGrantsParams{
+				SrcCode: button.GrantFrom,
+				DstCode: button.Code,
+			}); err != nil {
+				return fmt.Errorf("inherit plan grants for %q from %q: %w", button.Code, button.GrantFrom, err)
 			}
 		}
 		delete(live, button.Code)
@@ -114,21 +119,6 @@ func syncPermissionMenus(ctx context.Context, tx *Tx, buttons []menuperm.Button)
 	for code := range live {
 		if err := q.SoftDeleteStaleButton(ctx, code); err != nil {
 			return fmt.Errorf("retire permission %q: %w", code, err)
-		}
-	}
-
-	// Seed the operation-log module/action labels. They have no owning table,
-	// so both the Chinese source and the English translation live in
-	// sys_translation; the translation page edits the zh row through
-	// writeSourceText. Always-absent keeps administrator edits intact.
-	for _, entry := range auditlog.Modules() {
-		if err := seedTranslation(ctx, q, auditlog.ModuleKey(entry.Code), entry.ZH, entry.EN); err != nil {
-			return err
-		}
-	}
-	for _, entry := range auditlog.Actions() {
-		if err := seedTranslation(ctx, q, auditlog.ActionKey(entry.Code), entry.ZH, entry.EN); err != nil {
-			return err
 		}
 	}
 
@@ -141,22 +131,6 @@ func syncPermissionMenus(ctx context.Context, tx *Tx, buttons []menuperm.Button)
 	// tenants provisioned under the old "all menus" rule are corrected.
 	if err := syncTenantAdminRoleMenus(ctx, tx); err != nil {
 		return err
-	}
-	return nil
-}
-
-// seedTranslation writes the compiled-in zh/en label for one code-defined
-// namespace (operation.module.* / operation.action.*). Both languages go into
-// sys_translation because there is no owning table to hold the Chinese source.
-func seedTranslation(ctx context.Context, q *sqlcstore.Queries, code, zh, en string) error {
-	for _, row := range []struct{ lang, value string }{{"zh", zh}, {"en", en}} {
-		if err := q.UpsertTranslationIfAbsent(ctx, sqlcstore.UpsertTranslationIfAbsentParams{
-			Code:  code,
-			Lang:  row.lang,
-			Value: row.value,
-		}); err != nil {
-			return fmt.Errorf("seed translation %q: %w", code, err)
-		}
 	}
 	return nil
 }

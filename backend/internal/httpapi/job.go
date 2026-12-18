@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -30,13 +29,6 @@ func listJobsHandler(ctx *app.Context) http.HandlerFunc {
 			fail(w, r, http.StatusInternalServerError, 50000, "errors.job_list_failed")
 			return
 		}
-		items = localizePreset(r, ctx.Auth, items,
-			func(j store.ScheduledJob) []string { return []string{"job." + strconv.FormatUint(j.ID, 10)} },
-			func(j *store.ScheduledJob, v map[string]string) {
-				if s, ok := v["job."+strconv.FormatUint(j.ID, 10)]; ok {
-					j.Name = s
-				}
-			})
 		ok(w, r, map[string]any{"items": items, "handlers": jobs.AllowedHandlers})
 	}
 }
@@ -62,17 +54,6 @@ func createJobHandler(ctx *app.Context) http.HandlerFunc {
 			fail(w, r, http.StatusConflict, 40901, "errors.job_save_conflict")
 			return
 		}
-		// A job's translation key is job.<id>, so the save can only be prepared
-		// once the insert has assigned that id.
-		save, err := preparePresetSave(ctx.Auth, r, jobPresetEdit(id, input))
-		if err != nil {
-			fail(w, r, http.StatusInternalServerError, 50000, "errors.translation_save_failed")
-			return
-		}
-		if err := save.Apply(r.Context()); err != nil {
-			fail(w, r, http.StatusInternalServerError, 50000, "errors.translation_save_failed")
-			return
-		}
 		_ = ctx.Jobs.RequestReconcile(r.Context())
 		ok(w, r, map[string]uint64{"id": id})
 	}
@@ -93,30 +74,12 @@ func updateJobHandler(ctx *app.Context) http.HandlerFunc {
 		if !valid {
 			return
 		}
-		save, err := preparePresetSave(ctx.Auth, r, jobPresetEdit(id, input))
-		if err != nil {
-			fail(w, r, http.StatusInternalServerError, 50000, "errors.translation_save_failed")
-			return
-		}
-		input.Name = save.SourceName()
 		if err := ctx.Auth.UpdateJob(r.Context(), id, input); err != nil {
 			fail(w, r, http.StatusConflict, 40901, "errors.job_update_conflict")
 			return
 		}
-		if err := save.Apply(r.Context()); err != nil {
-			fail(w, r, http.StatusInternalServerError, 50000, "errors.translation_save_failed")
-			return
-		}
 		_ = ctx.Jobs.RequestReconcile(r.Context())
 		ok(w, r, map[string]bool{"success": true})
-	}
-}
-
-// jobPresetEdit describes a scheduled job save: only its name is translatable.
-func jobPresetEdit(id uint64, input store.SaveJobInput) presetTextEdit {
-	return presetTextEdit{
-		Namespace: "job", Prefix: "job", ID: id,
-		Code: strconv.FormatUint(id, 10), Name: input.Name,
 	}
 }
 

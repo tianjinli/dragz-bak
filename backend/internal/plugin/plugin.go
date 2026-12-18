@@ -43,9 +43,6 @@ type Menu struct {
 	// Name is the label seeded into sys_menu.name on first insert. An
 	// administrator rename is never overwritten by a later sync.
 	Name string
-	// NameEn seeds sys_translation as menu.<Code> on first insert, absent-on-
-	// conflict, so an edited translation survives too.
-	NameEn string
 
 	// The remaining fields describe the route the menu points at.
 	RoutePath string
@@ -120,11 +117,6 @@ type Route struct {
 	// MenuName overrides the generated Chinese label of the permission button.
 	// Empty means "derive it from the permission code" (see internal/menuperm).
 	MenuName string
-	// MenuNameEn overrides the generated English label, which is seeded into
-	// sys_translation as perm.<code> at sync time. Set it whenever MenuName is
-	// set: the English label cannot be derived from an overridden Chinese one,
-	// so the button would otherwise ship with no translation.
-	MenuNameEn string
 	// RateLimit is the requests-per-minute budget for this route. 0 means the
 	// default for its class (see defaultRateLimit). Set a smaller value on
 	// endpoints that cost real work (login, signup, invite lookup) and a larger

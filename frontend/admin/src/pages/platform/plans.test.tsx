@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import i18n from "@/i18n";
 import { useAccessStore } from "@/stores/access";
 
 const apiMocks = vi.hoisted(() => ({
@@ -101,8 +102,9 @@ describe("platform plans page", () => {
     apiMocks.updatePlanEnabled.mockResolvedValue({ success: true });
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     cleanup();
+    await i18n.changeLanguage("zh-CN");
     vi.clearAllMocks();
   });
 
@@ -251,6 +253,25 @@ describe("platform plans page", () => {
     const saved = apiMocks.updatePlan.mock.calls[0][1];
     expect(saved.menus).toContain(1);
     expect(saved.menus).not.toContain(73);
+  });
+
+  it("localizes preset menu and button labels in the plan menu tree", async () => {
+    await i18n.changeLanguage("en-US");
+    apiMocks.listPlans.mockResolvedValue([{ ...plan, menus: [] }]);
+    apiMocks.listMenusApi.mockResolvedValue([
+      { id: 5, parentId: 0, name: "工作台", type: "page", code: "dashboard" },
+      { id: 73, parentId: 5, name: "新增用户", type: "button", code: "system:user:create" },
+    ]);
+    render(<PlatformPlansPage />);
+    await screen.findByText("Free");
+    fireEvent.click(screen.getByRole("button", { name: /编辑|Edit/i }));
+    await waitFor(() => expect(document.querySelector(".ant-tree")).toBeTruthy());
+
+    expect(screen.getByText("Workbench")).toBeInTheDocument();
+    expect(screen.queryByText("工作台")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /展开|Expand/i }));
+    expect(await screen.findByText("Create User")).toBeInTheDocument();
+    expect(screen.queryByText("新增用户")).toBeNull();
   });
 
   it("does not offer platform console pages as plan menus", async () => {

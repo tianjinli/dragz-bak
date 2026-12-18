@@ -253,7 +253,7 @@ func listMenuOwners(ctx context.Context, tx *Tx) (map[string]menuRow, error) {
 // sys_role_menu still points at it, so a menu that disappears and returns keeps
 // its permission grants instead of silently losing them.
 func revivePluginMenu(ctx context.Context, tx *Tx, id uint64, node menuperm.MenuNode) error {
-	if _, err := tx.ExecContext(ctx,
+	_, err := tx.ExecContext(ctx,
 		sqlQuery("revivePluginMenuUpdateSysMenu"),
 		id,
 		menuperm.NormalizeType(node.Type),
@@ -261,20 +261,8 @@ func revivePluginMenu(ctx context.Context, tx *Tx, id uint64, node menuperm.Menu
 		node.Component,
 		node.Redirect,
 		node.Icon,
-	); err != nil {
-		return err
-	}
-	// The label may never have been written (the row could predate NameEn), so
-	// seed it again, still absent-on-conflict.
-	if node.NameEn != "" && node.NameEn != node.Name {
-		if _, err := tx.ExecContext(ctx,
-			sqlQuery("revivePluginMenuInsertSysTranslation"),
-			"menu."+node.Code, node.NameEn,
-		); err != nil {
-			return fmt.Errorf("seed translation %q: %w", node.Code, err)
-		}
-	}
-	return nil
+	)
+	return err
 }
 
 // insertPluginMenu creates the row without an id, which is the whole point:
@@ -301,17 +289,6 @@ func insertPluginMenu(ctx context.Context, tx *Tx, node menuperm.MenuNode) (uint
 			return 0, fmt.Errorf("%w: %q is already used by a permission button", ErrMenuCodeTaken, node.Code)
 		}
 		return 0, err
-	}
-
-	// Seed the English label. Absent-on-conflict, exactly like the button sync,
-	// so an administrator-edited translation is never clobbered.
-	if node.NameEn != "" && node.NameEn != node.Name {
-		if _, err := tx.ExecContext(ctx,
-			sqlQuery("insertPluginMenuInsertSysTranslation"),
-			"menu."+node.Code, node.NameEn,
-		); err != nil {
-			return 0, fmt.Errorf("seed translation %q: %w", node.Code, err)
-		}
 	}
 	return uint64(id), nil
 }

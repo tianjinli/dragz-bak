@@ -9,6 +9,54 @@ import (
 	"context"
 )
 
+const copyPermissionButtonPlanGrants = `-- name: CopyPermissionButtonPlanGrants :exec
+INSERT INTO sys_plan_menu (plan_id, menu_id, created_by)
+SELECT pm.plan_id, target.id, pm.created_by
+FROM sys_plan_menu pm
+JOIN sys_menu src ON src.id = pm.menu_id
+  AND src.type = 'button' AND src.code = $1 AND src.deleted_at IS NULL
+JOIN sys_menu target ON target.type = 'button'
+  AND target.code = $2 AND target.deleted_at IS NULL
+ON CONFLICT DO NOTHING
+`
+
+type CopyPermissionButtonPlanGrantsParams struct {
+	SrcCode string `json:"src_code"`
+	DstCode string `json:"dst_code"`
+}
+
+// Plan bindings follow the same rule as role grants: a plan that bound the
+// shared button must keep the split-out actions inside its menu bound.
+func (q *Queries) CopyPermissionButtonPlanGrants(ctx context.Context, arg CopyPermissionButtonPlanGrantsParams) error {
+	_, err := q.db.ExecContext(ctx, copyPermissionButtonPlanGrants, arg.SrcCode, arg.DstCode)
+	return err
+}
+
+const copyPermissionButtonRoleGrants = `-- name: CopyPermissionButtonRoleGrants :exec
+INSERT INTO sys_role_menu (tenant_id, role_id, menu_id)
+SELECT rm.tenant_id, rm.role_id, target.id
+FROM sys_role_menu rm
+JOIN sys_menu src ON src.id = rm.menu_id
+  AND src.type = 'button' AND src.code = $1 AND src.deleted_at IS NULL
+JOIN sys_menu target ON target.type = 'button'
+  AND target.code = $2 AND target.deleted_at IS NULL
+ON CONFLICT DO NOTHING
+`
+
+type CopyPermissionButtonRoleGrantsParams struct {
+	SrcCode string `json:"src_code"`
+	DstCode string `json:"dst_code"`
+}
+
+// A permission code split out of a shared code inherits the shared button's
+// role grants the first time it is created, so existing roles keep the access
+// the shared code used to imply. Called only on INSERT, never on revive, so a
+// later intentional revocation is not re-granted on the next boot.
+func (q *Queries) CopyPermissionButtonRoleGrants(ctx context.Context, arg CopyPermissionButtonRoleGrantsParams) error {
+	_, err := q.db.ExecContext(ctx, copyPermissionButtonRoleGrants, arg.SrcCode, arg.DstCode)
+	return err
+}
+
 const getMenuManagedFields = `-- name: GetMenuManagedFields :one
 SELECT parent_id, type, code, method, path, plugin_id, enabled, managed
 FROM sys_menu
@@ -143,8 +191,7 @@ type ListButtonRouteLabelsRow struct {
 }
 
 // Route labels for audit rows. A button row carries the guarded method/path
-// pattern; the caller resolves perm.<code> in sys_translation for the request
-// language and falls back to the stored Chinese name.
+// pattern; the caller shows the stored name as the row's source label.
 func (q *Queries) ListButtonRouteLabels(ctx context.Context) ([]ListButtonRouteLabelsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listButtonRouteLabels)
 	if err != nil {

@@ -1,4 +1,6 @@
-# routes.golden - P0 路由基线（189 条 = 19 公开 + 170 受保护）
+# routes.golden - P0 路由基线（178 条 = 19 公开 + 159 受保护）
+# 2026-12-18: 翻译管理页退役（migrations/106），12 条 /api/system/translations* 路由删除（-12 受保护）。
+# 2026-12-17: 全量拆分共享权限码：84 条受保护路由改用独立权限码并生成对应菜单按钮（新增 84 个码，按钮 64→148），旧按钮授权由启动同步复制给新按钮。
 # 2026-12-16: 邮件模板系统新增 7 条 platform 路由（migrations/100），新按钮 system:mail-template:query/update 挂在 system_mail_template。
 # 2026-12-16: 邮件配置实体化新增 7 条 platform 路由，复用新按钮 system:config:mail。
 # 2026-12-07: 菜单/翻译/配置/认证源/存储/字典/定时任务/插件 共 47 条路由改 platform 守卫。
@@ -15,8 +17,7 @@
 #            （auth=platform，不产生权限按钮），受保护路由 +1。
 # 2026-12-02: 删除功能开关层，列格式由 METHOD|PATH|AUTH|FEATURE|AUDIT|SCOPE 改为
 #            METHOD|PATH|AUTH|AUDIT|SCOPE（FEATURE 列整列移除，路由条数不变）。
-# 2026-11-30: 新增 DELETE /api/system/translations/code/:code（按 code 删除该实体的全部翻译，+1 受保护）。
-# 2026-11-29: 删除缓存管理 3 条 /api/system/cache* 路由（-3 受保护）。
+# 2026-11-30: 删除缓存管理 3 条 /api/system/cache* 路由（-3 受保护）。
 # 2026-11-29: 在线用户批量撤销增加 2 条 POST /api/system/sessions/revoke-batch、
 #            /api/system/sessions/by-user/:id/revoke（+2 受保护）。
 # 2026-11-28: 删除 API 令牌管理 3 条、网络钩子 6 条、开放 API 3 条（-12 受保护）；
@@ -44,8 +45,6 @@
 #            避免 access token 缺失/过期时在线列表残留。
 # 2026-11-18: 新增 POST /api/system/plugins/:id/install（安装且默认停用），
 #            复用 system:plugin:manage，不产生新的权限按钮。
-# 2026-11-01: 新增 POST /api/system/translations/translate（翻译管理自动翻译），
-#            复用 system:translation:manage，不产生新的权限按钮。
 # 2026-10-30: 新增 DELETE /api/system/plugins/:id（插件卸载），复用
 #            system:plugin:manage，不产生新的权限按钮。
 # 2026-10-29: 接口管理模块整体移除（5 条 /api/system/api-permissions 路由），
@@ -57,9 +56,12 @@
 #       注册表落地后由 AuditPermission 回退到 Permission 补上（预期修复，已写入本文件）。
 # 2026-11-23: 外部通知通道插件（notify）。通道/模板 CRUD + 测试/日志/发送共 13 条，均受保护；
 #            权限码挂 notify_page（插件页），按钮由 startup sync 生成。
-# 2026-11-29: 翻译管理补齐主流差距：新增 GET /languages、GET /export（query）、
-#            POST /import、POST /purge-orphans（manage），均复用既有权限码，
-#            不产生新的权限按钮；manage 按钮仍取首个声明该码的 POST /api/system/translations。
+# 2026-12-04: 新增登录可读的 GET /api/system/configs/public（无权限码，UI 配置 store 专用）
+# 2026-12-15: 登录可读的 GET /api/system/upload-limit（无权限码，上传弹窗显示服务端实际生效的大小上限）
+# 2026-12-05: 邮件配置测试发送 + 运维审计邮件日志（日志页按钮挂在 system_mail_log）
+# 2026-12-16: 用户管理点击租户数查看归属租户列表（platform 守卫，复用 system:user:query）
+# 2026-12-16: 邮件模板系统（migrations/100）
+# 2026-12-16: preview 为只读渲染，改用 query 权限并移除审计；test 发送增加 RateLimit=5。
 POST|/api/auth/login|-|-|public
 GET|/api/auth/captcha|-|-|public
 GET|/api/auth/login-challenge|-|-|public
@@ -89,65 +91,54 @@ GET|/api/system/users|platform|-|protected
 GET|/api/system/users/:id|platform|-|protected
 POST|/api/system/users|platform|system:user:create|protected
 PUT|/api/system/users/:id|platform|system:user:update|protected
-PUT|/api/system/users/:id/enabled|platform|system:user:update|protected
+PUT|/api/system/users/:id/enabled|platform|system:user:status|protected
 DELETE|/api/system/users/:id|platform|system:user:delete|protected
 POST|/api/system/users/:id/reset-password|platform|system:user:reset-password|protected
 POST|/api/system/users/:id/logout|platform|system:user:force-logout|protected
 GET|/api/system/departments|system:department:query|-|protected
 POST|/api/system/departments|system:department:create|system:department:create|protected
 PUT|/api/system/departments/:id|system:department:update|system:department:update|protected
-PUT|/api/system/departments/:id/enabled|system:department:update|system:department:update|protected
+PUT|/api/system/departments/:id/enabled|system:department:status|system:department:status|protected
 DELETE|/api/system/departments/:id|system:department:delete|system:department:delete|protected
 GET|/api/system/positions|system:position:query|-|protected
 POST|/api/system/positions|system:position:create|system:position:create|protected
 PUT|/api/system/positions/:id|system:position:update|system:position:update|protected
-PUT|/api/system/positions/:id/enabled|system:position:update|system:position:update|protected
+PUT|/api/system/positions/:id/enabled|system:position:status|system:position:status|protected
 DELETE|/api/system/positions/:id|system:position:delete|system:position:delete|protected
 GET|/api/system/roles|system:role:query|-|protected
 POST|/api/system/roles|system:role:create|system:role:create|protected
 PUT|/api/system/roles/:id|system:role:update|system:role:update|protected
-PUT|/api/system/roles/:id/enabled|system:role:update|system:role:update|protected
+PUT|/api/system/roles/:id/enabled|system:role:status|system:role:status|protected
 DELETE|/api/system/roles/:id|system:role:delete|system:role:delete|protected
-GET|/api/system/roles/:id/grants|system:role:query|-|protected
+GET|/api/system/roles/:id/grants|system:role:grants|-|protected
 PUT|/api/system/roles/:id/grants|system:role:grant|system:role:grant|protected
 GET|/api/system/menus|system:menu:query|-|protected
 POST|/api/system/menus|platform|system:menu:manage|protected
-PUT|/api/system/menus/:id|platform|system:menu:manage|protected
-PUT|/api/system/menus/:id/enabled|platform|system:menu:manage|protected
-PUT|/api/system/menus/:id/visible|platform|system:menu:manage|protected
-DELETE|/api/system/menus/:id|platform|system:menu:manage|protected
-GET|/api/system/translations|platform|-|protected
-GET|/api/system/translations/candidates|platform|-|protected
-GET|/api/system/translations/languages|platform|-|protected
-GET|/api/system/translations/export|platform|-|protected
-POST|/api/system/translations|platform|system:translation:manage|protected
-PUT|/api/system/translations/:id|platform|system:translation:manage|protected
-DELETE|/api/system/translations/:id|platform|system:translation:manage|protected
-DELETE|/api/system/translations/code/:code|platform|system:translation:manage|protected
-POST|/api/system/translations/translate|platform|system:translation:manage|protected
-POST|/api/system/translations/import|platform|system:translation:manage|protected
-POST|/api/system/translations/purge-orphans|platform|system:translation:manage|protected
+PUT|/api/system/menus/:id|platform|system:menu:update|protected
+PUT|/api/system/menus/:id/enabled|platform|system:menu:status|protected
+PUT|/api/system/menus/:id/visible|platform|system:menu:visible|protected
+DELETE|/api/system/menus/:id|platform|system:menu:delete|protected
 GET|/api/system/configs|platform|-|protected
 PUT|/api/system/configs/:key|platform|system:config:update|protected
 GET|/api/system/auth-providers|platform|-|protected
-POST|/api/system/auth-providers|platform|system:config:auth-provider|protected
-PUT|/api/system/auth-providers/:id|platform|system:config:auth-provider|protected
-PUT|/api/system/auth-providers/:id/enabled|platform|system:config:auth-provider|protected
-DELETE|/api/system/auth-providers/:id|platform|system:config:auth-provider|protected
+POST|/api/system/auth-providers|platform|system:config:auth-provider:create|protected
+PUT|/api/system/auth-providers/:id|platform|system:config:auth-provider:update|protected
+PUT|/api/system/auth-providers/:id/enabled|platform|system:config:auth-provider:status|protected
+DELETE|/api/system/auth-providers/:id|platform|system:config:auth-provider:delete|protected
 GET|/api/system/storage-configs|platform|-|protected
-POST|/api/system/storage-configs|platform|system:config:storage|protected
-PUT|/api/system/storage-configs/:id|platform|system:config:storage|protected
-PUT|/api/system/storage-configs/:id/enabled|platform|system:config:storage|protected
-PUT|/api/system/storage-configs/:id/default|platform|system:config:storage|protected
-DELETE|/api/system/storage-configs/:id|platform|system:config:storage|protected
-POST|/api/system/storage-configs/:id/test|platform|system:config:storage|protected
+POST|/api/system/storage-configs|platform|system:config:storage:create|protected
+PUT|/api/system/storage-configs/:id|platform|system:config:storage:update|protected
+PUT|/api/system/storage-configs/:id/enabled|platform|system:config:storage:status|protected
+PUT|/api/system/storage-configs/:id/default|platform|system:config:storage:default|protected
+DELETE|/api/system/storage-configs/:id|platform|system:config:storage:delete|protected
+POST|/api/system/storage-configs/:id/test|platform|system:config:storage:test|protected
 GET|/api/system/mail-configs|platform|-|protected
-POST|/api/system/mail-configs|platform|system:config:mail|protected
-PUT|/api/system/mail-configs/:id|platform|system:config:mail|protected
-PUT|/api/system/mail-configs/:id/enabled|platform|system:config:mail|protected
-PUT|/api/system/mail-configs/:id/default|platform|system:config:mail|protected
-DELETE|/api/system/mail-configs/:id|platform|system:config:mail|protected
-POST|/api/system/mail-configs/:id/test|platform|system:config:mail|protected
+POST|/api/system/mail-configs|platform|system:config:mail:create|protected
+PUT|/api/system/mail-configs/:id|platform|system:config:mail:update|protected
+PUT|/api/system/mail-configs/:id/enabled|platform|system:config:mail:status|protected
+PUT|/api/system/mail-configs/:id/default|platform|system:config:mail:default|protected
+DELETE|/api/system/mail-configs/:id|platform|system:config:mail:delete|protected
+POST|/api/system/mail-configs/:id/test|platform|system:config:mail:test|protected
 GET|/api/system/dictionaries|platform|-|protected
 POST|/api/system/dictionaries|platform|system:dict:create|protected
 PUT|/api/system/dictionaries/:id|platform|system:dict:update|protected
@@ -158,47 +149,47 @@ PUT|/api/system/dictionary-items/:id|platform|system:dict:item:update|protected
 DELETE|/api/system/dictionary-items/:id|platform|system:dict:item:delete|protected
 GET|/api/system/dictionary-values/:code|-|-|protected
 GET|/api/system/notices|system:notice:query|-|protected
-GET|/api/system/notice-targets|system:notice:query|-|protected
-GET|/api/system/notices/:id|system:notice:query|-|protected
+GET|/api/system/notice-targets|system:notice:targets|-|protected
+GET|/api/system/notices/:id|system:notice:detail|-|protected
 POST|/api/system/notices|system:notice:manage|system:notice:manage|protected
-PUT|/api/system/notices/:id|system:notice:manage|system:notice:manage|protected
-POST|/api/system/notices/:id/publish|system:notice:manage|system:notice:manage|protected
-POST|/api/system/notices/:id/revoke|system:notice:manage|system:notice:manage|protected
-DELETE|/api/system/notices/:id|system:notice:manage|system:notice:manage|protected
+PUT|/api/system/notices/:id|system:notice:update|system:notice:update|protected
+POST|/api/system/notices/:id/publish|system:notice:publish|system:notice:publish|protected
+POST|/api/system/notices/:id/revoke|system:notice:revoke|system:notice:revoke|protected
+DELETE|/api/system/notices/:id|system:notice:delete|system:notice:delete|protected
 GET|/api/system/my-notices|-|-|protected
 GET|/api/system/my-notices/:id|-|-|protected
 POST|/api/system/my-notices/:id/read|-|-|protected
 GET|/api/system/files|system:file:query|-|protected
-GET|/api/system/files/:id|system:file:query|-|protected
+GET|/api/system/files/:id|system:file:detail|-|protected
 POST|/api/system/files/upload|system:file:upload|system:file:upload|protected
-POST|/api/system/files/upload-url|system:file:upload|system:file:upload|protected
-PUT|/api/system/files/:id/name|system:file:upload|system:file:upload|protected
-GET|/api/system/files/:id/download|system:file:query|-|protected
+POST|/api/system/files/upload-url|system:file:upload-url|system:file:upload-url|protected
+PUT|/api/system/files/:id/name|system:file:rename|system:file:rename|protected
+GET|/api/system/files/:id/download|system:file:download|-|protected
 DELETE|/api/system/files/:id|system:file:delete|system:file:delete|protected
-POST|/api/system/files/:id/references|system:file:upload|system:file:upload|protected
-DELETE|/api/system/file-references/:id|system:file:delete|system:file:delete|protected
+POST|/api/system/files/:id/references|system:file:reference|system:file:reference|protected
+DELETE|/api/system/file-references/:id|system:file:delete-reference|system:file:delete-reference|protected
 GET|/api/system/sessions|system:session:manage|-|protected
-POST|/api/system/sessions/revoke-batch|system:session:manage|system:session:manage|protected
-POST|/api/system/sessions/by-user/:id/revoke|system:session:manage|system:session:manage|protected
-POST|/api/system/sessions/:id/revoke|system:session:manage|system:session:manage|protected
+POST|/api/system/sessions/revoke-batch|system:session:revoke-batch|system:session:revoke-batch|protected
+POST|/api/system/sessions/by-user/:id/revoke|system:session:revoke-user|system:session:revoke-user|protected
+POST|/api/system/sessions/:id/revoke|system:session:revoke|system:session:revoke|protected
 GET|/api/system/logs/login|system:login-log:query|-|protected
 GET|/api/system/logs/operation|system:operation-log:query|-|protected
-GET|/api/system/logs/operation/options|system:operation-log:query|-|protected
+GET|/api/system/logs/operation/options|system:operation-log:options|-|protected
 GET|/api/system/jobs|platform|-|protected
 GET|/api/system/jobs/status|platform|-|protected
-POST|/api/system/jobs|platform|system:job:manage|protected
-PUT|/api/system/jobs/:id|platform|system:job:manage|protected
-DELETE|/api/system/jobs/:id|platform|system:job:manage|protected
-POST|/api/system/jobs/:id/run|platform|system:job:manage|protected
+POST|/api/system/jobs|platform|system:job:create|protected
+PUT|/api/system/jobs/:id|platform|system:job:update|protected
+DELETE|/api/system/jobs/:id|platform|system:job:delete|protected
+POST|/api/system/jobs/:id/run|platform|system:job:run|protected
 GET|/api/system/jobs/:id/logs|platform|-|protected
 GET|/api/system/plugins|platform|-|protected
 PUT|/api/system/plugins/:id/enabled|platform|system:plugin:manage|protected
-DELETE|/api/system/plugins/:id|platform|system:plugin:manage|protected
-POST|/api/system/plugins/:id/install|platform|system:plugin:manage|protected
+DELETE|/api/system/plugins/:id|platform|system:plugin:uninstall|protected
+POST|/api/system/plugins/:id/install|platform|system:plugin:install|protected
 GET|/api/system/my-notifications|-|-|protected
 POST|/api/system/my-notifications/read-all|-|-|protected
 POST|/api/system/my-notifications/:id/read|-|-|protected
-POST|/api/system/notifications/test|system:notice:manage|system:notice:manage|protected
+POST|/api/system/notifications/test|system:notification:test|system:notification:test|protected
 GET|/api/ws|-|-|public
 POST|/api/auth/switch-tenant|-|-|protected
 GET|/api/platform/tenants|platform|-|protected
@@ -228,30 +219,24 @@ POST|/api/auth/invites/:token/accept|-|-|protected
 GET|/api/tenant/members|system:member:query|-|protected
 PUT|/api/tenant/members/:id|system:member:update|system:member:update|protected
 DELETE|/api/tenant/members/:id|system:member:delete|system:member:delete|protected
-GET|/api/tenant/invites|system:member:query|-|protected
+GET|/api/tenant/invites|system:member:invite:query|-|protected
 GET|/api/tenant/invite-candidates|system:member:invite|-|protected
-POST|/api/tenant/invites|system:member:invite|system:member:invite|protected
-DELETE|/api/tenant/invites/:id|system:member:invite|system:member:invite|protected
+POST|/api/tenant/invites|system:member:invite:create|system:member:invite:create|protected
+DELETE|/api/tenant/invites/:id|system:member:invite:delete|system:member:invite:delete|protected
 PUT|/api/platform/tenants/:id|platform|platform|protected
-# 2026-12-04: 新增登录可读的 GET /api/system/configs/public（无权限码，UI 配置 store 专用）
 GET|/api/system/configs/public|-|-|protected
-# 2026-12-15: 登录可读的 GET /api/system/upload-limit（无权限码，上传弹窗显示服务端实际生效的大小上限）
 GET|/api/system/upload-limit|-|-|protected
-# 2026-12-05: 邮件配置测试发送 + 运维审计邮件日志（日志页按钮挂在 system_mail_log）
-POST|/api/system/mail/test|platform|system:config:update|protected
+POST|/api/system/mail/test|platform|system:config:test-mail|protected
 GET|/api/system/mail-logs|system:mail-log:query|-|protected
 GET|/api/system/tenant-configs|system:tenantConfig:query|-|protected
 PUT|/api/system/tenant-configs/:key|system:tenantConfig:update|system:tenantConfig:update|protected
-DELETE|/api/system/tenant-configs/:key|system:tenantConfig:update|system:tenantConfig:update|protected
-# 2026-12-16: 用户管理点击租户数查看归属租户列表（platform 守卫，复用 system:user:query）
+DELETE|/api/system/tenant-configs/:key|system:tenantConfig:reset|system:tenantConfig:reset|protected
 GET|/api/system/users/:id/tenants|platform|-|protected
-# 2026-12-16: 邮件模板系统（migrations/100）
 GET|/api/system/mail-templates|platform|-|protected
 GET|/api/system/mail-templates/:code/content|platform|-|protected
 PUT|/api/system/mail-templates/:code/content|platform|system:mail-template:update|protected
-PUT|/api/system/mail-templates/:code/enabled|platform|system:mail-template:update|protected
-POST|/api/system/mail-templates/:code/reset|platform|system:mail-template:update|protected
-# 2026-12-16: preview 为只读渲染，改用 query 权限并移除审计；test 发送增加 RateLimit=5。
-POST|/api/system/mail-templates/:code/preview|platform|system:mail-template:query|protected
-POST|/api/system/mail-templates/:code/test|platform|system:mail-template:update|protected
+PUT|/api/system/mail-templates/:code/enabled|platform|system:mail-template:status|protected
+POST|/api/system/mail-templates/:code/reset|platform|system:mail-template:reset|protected
+POST|/api/system/mail-templates/:code/preview|platform|system:mail-template:preview|protected
+POST|/api/system/mail-templates/:code/test|platform|system:mail-template:test|protected
 GET|/api/example/ping|example:ping|-|protected

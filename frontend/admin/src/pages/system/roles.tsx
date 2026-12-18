@@ -31,6 +31,7 @@ import {
 } from "@/api/system";
 import { FormDrawer } from "@/components/FormDrawer";
 import { ValidatedFormItem } from "@/components/FormItemLabel";
+import { menuLabel, permLabel } from "@/utils/preset-labels";
 import {
   ResourceCrudPage,
   normalizeTreeSelectIds,
@@ -139,10 +140,16 @@ function menuGrantTreeOptions(
     title: (item) => {
       const icon = String(item.icon || "");
       const isButton = item.type === "button";
+      // Buttons carry a permission code (perm.<code> keys); pages and
+      // directories carry a menu code (menu.<code>). The stored Chinese name
+      // is the fallback for both.
+      const label = isButton
+        ? permLabel(String(item.code), String(item.name))
+        : menuLabel(String(item.code), String(item.name));
       return (
         <span className="role-grant-tree-title">
           {icon ? iconNode(icon) : null}
-          <span>{String(item.name)}</span>
+          <span>{label}</span>
           {item.disabled ? (
             <span className="role-grant-tree-disabled">
               {i18n.t(

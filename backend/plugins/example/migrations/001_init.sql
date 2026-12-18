@@ -12,6 +12,12 @@
 -- startup sync, which reads plugin.Route.Permission and attaches the button to
 -- this page (see plugin.go: MenuCode = "example_page"). Nothing here has to
 -- seed permissions any more.
+--
+-- 2026-12-18: the sys_translation seed was removed together with the table
+-- (core migration 106). English labels for code-defined entities live in the
+-- locale language packs now. NOTE: an existing installation that already
+-- applied the old 001 keeps its stored checksum — delete the sys_plugin_migration
+-- row (break-glass) or reinstall the plugin after upgrading.
 
 CREATE TABLE IF NOT EXISTS sys_example_item (
   id BIGSERIAL PRIMARY KEY,
@@ -32,11 +38,6 @@ ON CONFLICT DO NOTHING;
 INSERT INTO sys_role_menu (role_id, menu_id)
 SELECT 1, id FROM sys_menu WHERE code = 'example_page' AND deleted_at IS NULL
 ON CONFLICT DO NOTHING;
-
--- English label for the seeded page; absent-on-conflict like every seed.
-INSERT INTO sys_translation (code, lang, value)
-VALUES ('menu.example_page', 'en', 'Example Plugin')
-ON CONFLICT (code, lang) DO NOTHING;
 
 INSERT INTO sys_example_item (name)
 SELECT 'hello' WHERE NOT EXISTS (SELECT 1 FROM sys_example_item);

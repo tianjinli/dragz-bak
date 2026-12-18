@@ -102,10 +102,19 @@ function flatten(object, prefix = '', out = new Map()) {
 const zh = flatten(JSON.parse(readFileSync(join(localesDir, 'zh.json'), 'utf8')));
 const en = flatten(JSON.parse(readFileSync(join(localesDir, 'en.json'), 'utf8')));
 
+// Preset-data labels (menus, permission buttons, built-in dictionary types and
+// items, audit operation labels) are authored in Chinese inline in the owning
+// database tables, so their locale keys live in en.json only and fall back to
+// the stored Chinese text. Every other namespace must exist in both packs.
+const PRESET_NAMESPACES = new Set(['menu', 'perm', 'dict', 'operation']);
+const isPresetKey = (key) => PRESET_NAMESPACES.has(key.split('.')[0]);
+
 for (const key of zh.keys()) if (!en.has(key)) problems.push(`en.json is missing key "${key}"`);
-for (const key of en.keys()) if (!zh.has(key)) problems.push(`zh.json is missing key "${key}"`);
+for (const key of en.keys()) {
+  if (!zh.has(key) && !isPresetKey(key)) problems.push(`zh.json is missing key "${key}"`);
+}
 for (const key of usedKeys) {
-  if (!zh.has(key)) problems.push(`t('${key}') is not defined in zh.json`);
+  if (!zh.has(key) && !isPresetKey(key)) problems.push(`t('${key}') is not defined in zh.json`);
   if (!en.has(key)) problems.push(`t('${key}') is not defined in en.json`);
 }
 

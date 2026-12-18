@@ -440,13 +440,6 @@ func listStorageConfigsHandler(ctx *app.Context) http.HandlerFunc {
 			items[i].AccessKey = decryptForEdit(ctx, items[i].AccessKey)
 			items[i].SecretKey = decryptForEdit(ctx, items[i].SecretKey)
 		}
-		items = localizePreset(r, ctx.Auth, items,
-			func(s store.StorageConfig) []string { return []string{"storage." + s.StorageType} },
-			func(s *store.StorageConfig, v map[string]string) {
-				if t, ok := v["storage."+s.StorageType]; ok {
-					s.Name = t
-				}
-			})
 		ok(w, r, items)
 	}
 }
@@ -463,32 +456,13 @@ func createStorageConfigHandler(ctx *app.Context) http.HandlerFunc {
 			return
 		}
 		input := storageConfigInput(req, accessKey, secretKey)
-		save, err := preparePresetSave(ctx.Auth, r, storagePresetEdit(0, input))
-		if err != nil {
-			fail(w, r, http.StatusInternalServerError, 50000, "errors.translation_save_failed")
-			return
-		}
 		operatorID, _ := currentUserID(r.Context())
 		id, err := ctx.Auth.CreateStorageConfig(r.Context(), input, operatorID)
 		if err != nil {
 			fail(w, r, http.StatusInternalServerError, 50000, "errors.storage_config_save_failed")
 			return
 		}
-		if err := save.Apply(r.Context()); err != nil {
-			fail(w, r, http.StatusInternalServerError, 50000, "errors.translation_save_failed")
-			return
-		}
 		ok(w, r, map[string]uint64{"id": id})
-	}
-}
-
-// storagePresetEdit describes a storage config save. Its entity key is built
-// from the storage type rather than a code column, because the type is what the
-// readers localize by.
-func storagePresetEdit(id uint64, input store.SaveStorageConfigInput) presetTextEdit {
-	return presetTextEdit{
-		Namespace: "storage", Prefix: "storage", ID: id,
-		Code: input.StorageType, Name: input.Name,
 	}
 }
 
@@ -510,18 +484,8 @@ func updateStorageConfigHandler(ctx *app.Context) http.HandlerFunc {
 		}
 		operatorID, _ := currentUserID(r.Context())
 		input := storageConfigInput(req, accessKey, secretKey)
-		save, err := preparePresetSave(ctx.Auth, r, storagePresetEdit(id, input))
-		if err != nil {
-			fail(w, r, http.StatusInternalServerError, 50000, "errors.translation_save_failed")
-			return
-		}
-		input.Name = save.SourceName()
 		if err := ctx.Auth.UpdateStorageConfig(r.Context(), id, input, operatorID); err != nil {
 			writeSettingsError(w, r, err)
-			return
-		}
-		if err := save.Apply(r.Context()); err != nil {
-			fail(w, r, http.StatusInternalServerError, 50000, "errors.translation_save_failed")
 			return
 		}
 		ok(w, r, map[string]bool{"success": true})

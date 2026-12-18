@@ -99,6 +99,12 @@ export function MailTemplatePage({
 } = {}) {
   const { t } = useTranslation();
   const canUpdate = hasAccessByCodes(['system:mail-template:update']);
+  const canToggle = hasAccessByCodes(['system:mail-template:status']);
+  const canReset = hasAccessByCodes(['system:mail-template:reset']);
+  const canTest = hasAccessByCodes(['system:mail-template:test']);
+  const canPreview =
+    hasAccessByCodes(['system:mail-template:content']) &&
+    hasAccessByCodes(['system:mail-template:preview']);
   const [items, setItems] = useState<MailTemplate[]>([]);
   const [loading, setLoading] = useState(false);
   const [toggling, setToggling] = useState<string | null>(null);
@@ -376,14 +382,15 @@ export function MailTemplatePage({
               {
                 title: t('system.mailTemplate.status'),
                 dataIndex: 'enabled',
-                width: 110,
+                width: 120,
+                align: 'center',
                 render: (_value: boolean, row: MailTemplate) => (
                   <Tooltip title={switchTooltip(row)}>
                     <span>
                       <Switch
                         aria-label={t('system.mailTemplate.status')}
                         checked={row.enabled}
-                        disabled={!canUpdate || row.disableLocked}
+                        disabled={!canToggle || row.disableLocked}
                         loading={toggling === row.code}
                         onChange={(checked) => void handleToggle(row, checked)}
                       />
@@ -415,6 +422,7 @@ export function MailTemplatePage({
                     <Tooltip title={t('system.mailTemplate.preview')}>
                       <Button
                         aria-label={t('system.mailTemplate.preview')}
+                        disabled={!canPreview}
                         icon={<Eye size={16} />}
                         type="text"
                         onClick={() => openPreview(row)}
@@ -434,13 +442,13 @@ export function MailTemplatePage({
                           okText={t('common.confirm')}
                           cancelText={t('common.cancel')}
                           okButtonProps={{ danger: true }}
-                          disabled={!canUpdate || !row.overridden}
+                          disabled={!canReset || !row.overridden}
                           styles={{ root: { width: 400 } }}
                           onConfirm={() => void handleReset(row)}
                         >
                           <Button
                             aria-label={t('system.mailTemplate.reset')}
-                            disabled={!canUpdate || !row.overridden}
+                            disabled={!canReset || !row.overridden}
                             icon={<RotateCcw size={16} />}
                             type="text"
                           />
@@ -643,6 +651,7 @@ export function MailTemplatePage({
                 <Tooltip title={t('system.mailTemplate.sendTest')}>
                   <Button
                     aria-label={t('system.mailTemplate.sendTest')}
+                    disabled={!canTest}
                     icon={<Send size={16} />}
                     type="text"
                     onClick={() => setSendOpen(true)}

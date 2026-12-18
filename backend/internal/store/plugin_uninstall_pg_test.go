@@ -41,7 +41,7 @@ func TestUninstallPluginAgainstPostgres(t *testing.T) {
 	// demo_ref is dropped first: the sibling rollback test leaves it behind with
 	// a foreign key to demo_item, which would block this DROP on a second run.
 	schema := []string{
-		`DROP TABLE IF EXISTS demo_ref, sys_role_menu, sys_menu, sys_plugin_migration, sys_plugin, demo_item, sys_translation, sys_translation_hidden_code`,
+		`DROP TABLE IF EXISTS demo_ref, sys_role_menu, sys_menu, sys_plugin_migration, sys_plugin, demo_item`,
 		`CREATE TABLE sys_plugin (
 		   plugin_id VARCHAR(16) PRIMARY KEY,
 		   enabled BOOLEAN NOT NULL DEFAULT FALSE
@@ -61,13 +61,6 @@ func TestUninstallPluginAgainstPostgres(t *testing.T) {
 		   menu_id BIGINT NOT NULL,
 		   PRIMARY KEY (role_id, menu_id)
 		 )`,
-		`CREATE TABLE sys_translation (
-		   id BIGSERIAL PRIMARY KEY,
-		   code VARCHAR(255) NOT NULL,
-		   lang VARCHAR(16) NOT NULL,
-		   value TEXT NOT NULL
-		 )`,
-		`CREATE TABLE sys_translation_hidden_code (code VARCHAR(255) PRIMARY KEY)`,
 		`CREATE TABLE demo_item (id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL)`,
 	}
 	for _, statement := range schema {
@@ -83,14 +76,6 @@ func TestUninstallPluginAgainstPostgres(t *testing.T) {
 		`INSERT INTO sys_menu (code, plugin_id) VALUES ('demo:item:create', 'demo')`,
 		`INSERT INTO sys_menu (code, plugin_id) VALUES ('system_user', '')`,
 		`INSERT INTO sys_role_menu (role_id, menu_id) SELECT 1, id FROM sys_menu WHERE plugin_id = 'demo'`,
-		// Translation rows are keyed by 'menu.<code>' / 'perm.<code>', not by menu
-		// id: uninstall must clean the plugin's rows and leave the core's alone.
-		`INSERT INTO sys_translation (code, lang, value) VALUES
-		   ('menu.demo_page', 'en', 'Demo page'),
-		   ('perm.demo:item:create', 'en', 'Create demo items'),
-		   ('menu.system_user', 'en', 'Users')`,
-		`INSERT INTO sys_translation_hidden_code (code) VALUES
-		   ('menu.demo_page'), ('perm.demo:item:create')`,
 		`INSERT INTO demo_item (name) VALUES ('hello')`,
 	}
 	for _, statement := range seed {
@@ -113,14 +98,6 @@ func TestUninstallPluginAgainstPostgres(t *testing.T) {
 	assertCount(t, ctx, db, `SELECT COUNT(*) FROM sys_role_menu`, 0, "grants of the plugin's menus")
 	// Core menus must survive: the delete is scoped by plugin_id.
 	assertCount(t, ctx, db, `SELECT COUNT(*) FROM sys_menu WHERE plugin_id = ''`, 1, "core menus")
-	// Plugin translations go, the core's stay, and no hidden markers linger.
-	assertCount(t, ctx, db,
-		`SELECT COUNT(*) FROM sys_translation WHERE code LIKE 'menu.demo%' OR code LIKE 'perm.demo%'`,
-		0, "plugin translations")
-	assertCount(t, ctx, db,
-		`SELECT COUNT(*) FROM sys_translation WHERE code = 'menu.system_user'`,
-		1, "core translations")
-	assertCount(t, ctx, db, `SELECT COUNT(*) FROM sys_translation_hidden_code`, 0, "hidden translation markers")
 }
 
 // A table still referenced by another plugin's foreign key must abort the whole
@@ -141,13 +118,11 @@ func TestUninstallPluginRollsBackOnForeignKey(t *testing.T) {
 
 	// Rebuild a minimal schema: the previous test may have left one behind.
 	for _, statement := range []string{
-		`DROP TABLE IF EXISTS demo_ref, demo_item, sys_role_menu, sys_menu, sys_plugin_migration, sys_plugin, sys_translation, sys_translation_hidden_code`,
+		`DROP TABLE IF EXISTS demo_ref, demo_item, sys_role_menu, sys_menu, sys_plugin_migration, sys_plugin`,
 		`CREATE TABLE sys_plugin (plugin_id VARCHAR(16) PRIMARY KEY, enabled BOOLEAN NOT NULL DEFAULT FALSE)`,
 		`CREATE TABLE sys_plugin_migration (plugin_id VARCHAR(16) NOT NULL, version VARCHAR(32) NOT NULL, PRIMARY KEY (plugin_id, version))`,
 		`CREATE TABLE sys_menu (id BIGSERIAL PRIMARY KEY, code VARCHAR(64) NOT NULL DEFAULT '', plugin_id VARCHAR(16) NOT NULL DEFAULT '')`,
 		`CREATE TABLE sys_role_menu (role_id BIGINT NOT NULL, menu_id BIGINT NOT NULL, PRIMARY KEY (role_id, menu_id))`,
-		`CREATE TABLE sys_translation (id BIGSERIAL PRIMARY KEY, code VARCHAR(255) NOT NULL, lang VARCHAR(16) NOT NULL, value TEXT NOT NULL)`,
-		`CREATE TABLE sys_translation_hidden_code (code VARCHAR(255) PRIMARY KEY)`,
 		`CREATE TABLE demo_item (id BIGSERIAL PRIMARY KEY)`,
 		`CREATE TABLE demo_ref (id BIGSERIAL PRIMARY KEY, item_id BIGINT NOT NULL REFERENCES demo_item (id))`,
 	} {

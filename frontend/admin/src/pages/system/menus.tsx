@@ -14,6 +14,7 @@ import {
 import i18n from "@/i18n";
 import { iconNode } from "@/router/menu-utils";
 import type { ResourceRecord } from "@/api/system";
+import { menuLabel, permLabel } from "@/utils/preset-labels";
 import {
   enabledField,
   resource,
@@ -23,7 +24,6 @@ import {
 const visible = (): FieldConfig => ({
   key: "visible",
   label: i18n.t("common.visible"),
-  listOnly: true,
   type: "switch",
   switchDescriptionOn: i18n.t("system.org.menuVisibleOn"),
   switchDescriptionOff: i18n.t("system.org.menuVisibleOff"),
@@ -283,6 +283,13 @@ export const MenuPage = resource(() => ({
       align: "left",
       width: 220,
       iconDataIndex: "icon",
+      // Built-in rows carry a stable code (menu.* for pages/directories,
+      // perm.* for buttons). Keep the stored Chinese name as fallback for
+      // custom rows and codes missing from the locale pack.
+      displayLabel: (row) =>
+        row.type === "button"
+          ? permLabel(String(row.code ?? ""), String(row.name ?? ""))
+          : menuLabel(String(row.code ?? ""), String(row.name ?? "")),
     },
     {
       title: i18n.t("common.type"),
@@ -333,11 +340,6 @@ export const MenuPage = resource(() => ({
     },
     { title: i18n.t("common.sort"), dataIndex: "sort", width: 80 },
     { title: i18n.t("common.status"), dataIndex: "enabled", width: 100 },
-    {
-      title: i18n.t("common.visible"),
-      dataIndex: "visible",
-      width: 120,
-    },
   ],
   fields: [
     menuParentField(),
@@ -434,6 +436,9 @@ export const MenuPage = resource(() => ({
   options: {
     deleteDisabled: isManagedButton,
     manage: true,
+    createCode: "system:menu:manage",
+    updateCode: "system:menu:update",
+    deleteCode: "system:menu:delete",
     tree: true,
     rowActions: [
       {

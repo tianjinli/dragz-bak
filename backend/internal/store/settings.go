@@ -858,7 +858,25 @@ func (r *AuthRepository) DeleteStorageConfig(ctx context.Context, storageID uint
 	return tx.Commit()
 }
 
-func mapMailRow(row sqlcstore.MailConfigRow) MailConfig {
+// mailConfigRow mirrors the generated mail-config row structs, which sqlc
+// emits once per query with identical fields. The conversions below rely on
+// Go's structural conversion between identical struct types.
+type mailConfigRow struct {
+	ID                int64
+	Name              string
+	SmtpHost          string
+	SmtpPort          int32
+	Encryption        string
+	Username          string
+	PasswordEncrypted string
+	SenderName        string
+	SenderEmail       string
+	IsDefault         bool
+	Enabled           bool
+	UpdatedAt         time.Time
+}
+
+func mapMailRow(row mailConfigRow) MailConfig {
 	return MailConfig{
 		ID: uint64(row.ID), Name: row.Name, SmtpHost: row.SmtpHost,
 		SmtpPort: int(row.SmtpPort), Encryption: row.Encryption, Username: row.Username,
@@ -878,7 +896,7 @@ func (r *AuthRepository) ListMailConfigs(ctx context.Context) ([]MailConfig, err
 	}
 	items := make([]MailConfig, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, mapMailRow(row))
+		items = append(items, mapMailRow(mailConfigRow(row)))
 	}
 	return items, nil
 }
@@ -890,7 +908,7 @@ func (r *AuthRepository) MailConfigByID(ctx context.Context, id uint64) (MailCon
 	if err != nil {
 		return MailConfig{}, err
 	}
-	return mapMailRow(row), nil
+	return mapMailRow(mailConfigRow(row)), nil
 }
 
 // DefaultMailConfig loads the account used by invitations and every other
@@ -901,7 +919,7 @@ func (r *AuthRepository) DefaultMailConfig(ctx context.Context) (MailConfig, err
 	if err != nil {
 		return MailConfig{}, err
 	}
-	return mapMailRow(row), nil
+	return mapMailRow(mailConfigRow(row)), nil
 }
 
 // CreateMailConfig inserts one SMTP account. Promoting it to default clears

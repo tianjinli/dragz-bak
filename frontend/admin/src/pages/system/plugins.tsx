@@ -163,6 +163,7 @@ export function PluginPage() {
                 title: t("common.status"),
                 dataIndex: "enabled",
                 width: 120,
+                align: "center",
                 ellipsis: false,
                 render: (_: boolean, row: PluginRecord) => {
                   const notInstalled = !row.builtin && !row.installed;

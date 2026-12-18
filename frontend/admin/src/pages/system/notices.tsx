@@ -297,8 +297,8 @@ export function NoticePage() {
         paged
         loadDetailOnEdit
         createCode="system:notice:manage"
-        updateCode="system:notice:manage"
-        deleteCode="system:notice:manage"
+        updateCode="system:notice:update"
+        deleteCode="system:notice:delete"
         updateDisabled={readonlyStatus}
         deleteDisabled={readonlyStatus}
         hideStatusFilter

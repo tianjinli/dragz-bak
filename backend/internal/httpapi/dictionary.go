@@ -41,7 +41,6 @@ func listDictionaryTypesHandler(ctx *app.Context) http.HandlerFunc {
 			fail(w, r, http.StatusInternalServerError, 50000, "errors.dict_list_failed")
 			return
 		}
-		items = localizeDictTypes(r, ctx.Auth, items)
 		ok(w, r, items)
 	}
 }
@@ -95,34 +94,6 @@ func deleteDictionaryTypeHandler(ctx *app.Context) http.HandlerFunc {
 	}
 }
 
-// localizeDictTypes rewrites type names in the request language. Migration 047
-// moved type names from the legacy dicttype.<code> namespace into dict.<code>,
-// so a type and its items share one prefix in v_preset_entity and in the
-// translation management page. Missing translations fall back to the stored
-// Chinese name by simply not being applied.
-func localizeDictTypes(r *http.Request, loader translationLoader, items []store.DictionaryType) []store.DictionaryType {
-	return localizePreset(r, loader, items,
-		func(item store.DictionaryType) []string { return []string{"dict." + item.Code} },
-		func(item *store.DictionaryType, values map[string]string) {
-			if s, ok := values["dict."+item.Code]; ok {
-				item.Name = s
-			}
-		})
-}
-
-// localizeDictItems rewrites item labels in the request language. Keys follow
-// v_preset_entity: dict.<code>.<value>. Missing translations fall back to the
-// stored Chinese label by simply not being applied.
-func localizeDictItems(r *http.Request, loader translationLoader, typeCode string, items []store.DictionaryItem) []store.DictionaryItem {
-	return localizePreset(r, loader, items,
-		func(item store.DictionaryItem) []string { return []string{"dict." + typeCode + "." + item.Value} },
-		func(item *store.DictionaryItem, values map[string]string) {
-			if s, ok := values["dict."+typeCode+"."+item.Value]; ok {
-				item.Label = s
-			}
-		})
-}
-
 func listDictionaryItemsHandler(ctx *app.Context) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, valid := pathID(r)
@@ -134,10 +105,6 @@ func listDictionaryItemsHandler(ctx *app.Context) http.HandlerFunc {
 		if err != nil {
 			fail(w, r, http.StatusInternalServerError, 50000, "errors.dict_items_load_failed")
 			return
-		}
-		dictType, err := ctx.Auth.DictionaryTypeByID(r.Context(), id)
-		if err == nil && dictType.Code != "" {
-			items = localizeDictItems(r, ctx.Auth, dictType.Code, items)
 		}
 		ok(w, r, items)
 	}
@@ -164,7 +131,6 @@ func dictionaryItemsByCodeHandler(ctx *app.Context) http.HandlerFunc {
 			fail(w, r, http.StatusNotFound, 40401, "errors.dict.not_found")
 			return
 		}
-		items = localizeDictItems(r, ctx.Auth, code, items)
 		ok(w, r, dictionaryValuesResponse{DisplayType: dictType.DisplayType, Items: items})
 	}
 }

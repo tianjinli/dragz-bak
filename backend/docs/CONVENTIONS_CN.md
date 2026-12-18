@@ -47,51 +47,42 @@
    两份语言文件 `locale/{zh,en}.json` 都写，`check_fail_i18n.sh` 校验。
    **不进翻译管理**：翻译管理页没有、也不该有界面文案的入口，改这类文字就是改代码、
    发版本。
-2. **预设数据** —— 迁移或插件种子创建的菜单、权限按钮、角色、部门、定时任务、存储
-   配置。中文是**默认语言**，直接存在各自的文本列里；英文写在 `sys_translation`
-   （`(entity_key, 'en')` 唯一），由「系统设置 → 翻译管理」维护，`entity_key` 用
-   `menu.<code>` / `perm.<code>` / `role.<code>[.remark]` / `dept.<code>` /
-   `job.<code>` / `storage.<type>`。填中文原文后，英文列由免费机器翻译自动生成
-   （`POST /api/system/translations/translate`，provider 取自 `Translate.Providers`，
-   无需 API Key），生成结果仍可手改；新增时英文为空会由服务端补译，所以管理员
-   只需要写中文。两列还各有一个**翻译**按钮，按需把另一边重新翻一遍并覆盖已有
-   内容——自动那一遍只填空的目标列，不会盖掉已经写好的译文。该服务尽力而为：
-   连不上时手写英文即可，功能不受影响。
-   清空英文列会删掉对应译文行；删除接口没有删到东西时返回 **404**，
-   因为列表列的是预设实体，某一行可能比它的译文活得久，静默返回成功
-   会让管理员继续看到一段已经不存在的文字。
-   读取时 `localizePreset` 按 `i18n.Lang(r)` 覆盖，
-   缺译回退中文，中文请求零查询。
-3. **管理员内容** —— 字典类型与条目、配置项名称/描述、公告正文、用户数据：管理员
-   随手新增，没有稳定的实体编码，也不该被语言切换改名，原文就是最终值。
+2. **预设数据** —— 迁移或插件种子创建的菜单、权限按钮、内置字典类型/条目、角色、部门、
+   定时任务、存储配置。中文是**默认语言**，直接存在各自的文本列里；**没有翻译表**
+   （原来的 `sys_translation` 与翻译管理页已在 migrations/106 退役）。
+   **代码定义实体** —— 菜单页/目录、权限按钮、内置字典类型与条目、`operation.*`
+   审计标签 —— 的英文文案放在前端语言包
+   （`frontend/admin/src/locales/{zh,en}.json`）里，key 固定为 `menu.<code>` /
+   `perm.<code>` / `dict.<code>` / `dict.<type>.<value>` / `operation.*`。
+   前端按 `t(key)` 读取，key 缺失时回退数据库里的中文名，所以新种子的行在语言包
+   补上 key 之前也能正常显示。改 code 时同一次改动里同步挪 key。
+   操作日志的 module/action 文案由 `internal/auditlog` 的内置目录
+   （`ModuleLabel` / `ActionLabel`）提供，不查数据库。
+   其余（角色、部门、职位、定时任务、存储配置、管理员输入的文本）只存中文原文，
+   任何语言下原样展示；语言切换不改写运行时数据。
+3. **管理员内容** —— 自定义字典类型与条目（非 `is_system`）、配置项名称/描述、公告
+   正文、用户数据：管理员随手新增，没有稳定的实体编码，也不该被语言切换改名，原文
+   就是最终值。
 
-判断：**随二进制发布 → key；种子写进库的业务名 → 原文 + 译文表；管理员随时新增 →
-纯原文。**
+判断：**随二进制发布 → key；代码定义的种子实体 → 语言包 key + 库内中文原文；
+管理员随时新增 → 纯原文。**
 
-`internal/menuperm` 生成的按钮文案（动作模板 + 名词表）属于第 2 层：同步时把英文
-模板写进 `sys_translation`（`ON CONFLICT DO NOTHING`，不覆盖管理员已改的译文）。
-
-操作日志的 `module` / `action` 是**代码定义的稳定英文编码**（`system.user`、
-`batch_delete`），没有拥有方表的文本列。它们复用 `sys_translation`，Key 固定为
-`operation.module.<module>` 与 `operation.action.<action>`，**中文与英文两行都写进
-`sys_translation`**（种子取自 `internal/auditlog` 的目录，同样 `ON CONFLICT DO
-NOTHING`）。翻译管理页通过 `v_preset_entity` 的一个 UNION 分支展示这些行，编辑中文
-时由 `writeSourceText` 更新 `lang='zh'` 行。日志展示以 module/action 文案为准；
-`permission` 只用于权限校验与审计归因，`target_name` 保留业务原文、不参与翻译。
+`internal/menuperm` 生成的按钮文案（动作模板 + 名词表）同样属于第 2 层：同步把
+中文名写进 `sys_menu.name`，英文文案在前端语言包的 `perm.<code>` key 下，不落库。
 
 ### 语言范围：中文 + 英文
 
-产品当前只交付中文和英文两套界面，所以可翻译语言也只有英语一门：
+产品当前只交付中文和英文两套界面，所以目标语言也只有英语一门：
 
 - `internal/pkg/i18n/languages.go` 的 `targetLanguages` 是**唯一真源**（今天只有
-  `"en"`），`Accept-Language` 解析与翻译管理的写入校验都读它；
+  `"en"`），`Accept-Language` 解析读它；
 - 前端语言列表 `frontend/admin/src/constants/locales.ts` 必须与它一致
   （`zh-CN` / `en-US`），主语言标签就是发出去的 `Accept-Language`；
-- 未注册的语言请求按中文返回，写入 `lang` 非英语时 400。
+- 未注册的语言请求按中文返回。
 
-真要加第三门语言：注册表加一项 → `locales.ts` 加一项 → 翻译页补该语言的录入入口；
-界面文案包要另做，`locale/*.json` 与前端 `locales/*.json` 各补一份，否则该语种界面
-按中文显示。**数据可翻译与界面可翻译是两件事**，别用翻译管理去填界面文案。
+真要加第三门语言：`targetLanguages` 加一项 → `locales.ts` 加一项 →
+界面文案包另补 `locale/*.json` 与前端 `locales/*.json`，否则该语种界面按中文显示。
+预设数据的文案属于界面文案包，不是独立的数据层。
 
 前端文案约定见
 [`frontend/admin/README_CN.md`](../../frontend/admin/README_CN.md#国际化i18n)。

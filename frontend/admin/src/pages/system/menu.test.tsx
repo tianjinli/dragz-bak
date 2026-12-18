@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import i18n from '@/i18n';
 const apiMocks = vi.hoisted(() => ({
   listResourceApi: vi.fn(),
   listDepartmentsApi: vi.fn(),
@@ -77,15 +78,15 @@ afterEach(async () => {
 });
 
 const menus = [
-  { id: 1, parentId: 0, type: 'directory', name: '组织权限', code: 'organization', icon: 'lucide:shield-check', routePath: '/organization', sort: 1, enabled: true },
-  { id: 2, parentId: 1, type: 'page', name: '用户管理', code: 'system_user', icon: 'lucide:users', routePath: '/organization/users', sort: 1, enabled: true },
+  { id: 1, parentId: 0, type: 'directory', name: '组织权限', code: 'organization', icon: 'lucide:shield-check', routePath: '/organization', sort: 1, enabled: true, visible: true },
+  { id: 2, parentId: 1, type: 'page', name: '用户管理', code: 'system_user', icon: 'lucide:users', routePath: '/organization/users', sort: 1, enabled: true, visible: true },
   // managed: true = the route table owns it (declared permission code).
-  { id: 3, parentId: 2, type: 'button', name: '新增用户', code: 'system:user:create', icon: '', routePath: '', method: 'POST', path: '/api/system/users', sort: 1, enabled: true, managed: true },
-  { id: 4, parentId: 0, type: 'page', name: '工作台', code: 'dashboard', icon: 'lucide:layout-dashboard', routePath: '/analytics', component: '/dashboard/analytics/index', sort: 0, enabled: true },
+  { id: 3, parentId: 2, type: 'button', name: '新增用户', code: 'system:user:create', icon: '', routePath: '', method: 'POST', path: '/api/system/users', sort: 1, enabled: true, visible: true, managed: true },
+  { id: 4, parentId: 0, type: 'page', name: '工作台', code: 'dashboard', icon: 'lucide:layout-dashboard', routePath: '/analytics', component: '/dashboard/analytics/index', sort: 0, enabled: true, visible: true },
   // managed: false = created by an administrator, fully editable.
-  { id: 5, parentId: 2, type: 'button', name: '导出用户', code: 'system:user:export', icon: '', routePath: '', method: 'GET', path: '/api/system/users/export', sort: 2, enabled: true, managed: false },
+  { id: 5, parentId: 2, type: 'button', name: '导出用户', code: 'system:user:export', icon: '', routePath: '', method: 'GET', path: '/api/system/users/export', sort: 2, enabled: true, visible: true, managed: false },
   // An off-site target (status 0, so the status filter has something to keep).
-  { id: 6, parentId: 0, type: 'page', name: '外部文档', code: 'docs', icon: 'lucide:book', routePath: 'https://example.com/docs', sort: 9, enabled: false },
+  { id: 6, parentId: 0, type: 'page', name: '外部文档', code: 'docs', icon: 'lucide:book', routePath: 'https://example.com/docs', sort: 9, enabled: false, visible: false },
 ];
 
 function mockMenus() {
@@ -150,6 +151,23 @@ describe('MenuPage', () => {
     expect(nameCell?.textContent).toContain('组织权限');
     const tip = nameCell?.querySelector('.table-panel-ellipsis-tip');
     expect(tip?.previousElementSibling?.tagName.toLowerCase()).toBe('svg');
+  });
+
+  it('localizes preset menu and button names in English, keeping custom names', async () => {
+    await i18n.changeLanguage('en-US');
+    mockMenus();
+    const { container } = render(<StrictMode><MenuPage /></StrictMode>);
+
+    expect(await screen.findByText('Workbench')).toBeInTheDocument();
+    expect(screen.queryByText('工作台')).toBeNull();
+    // Codes absent from the locale pack keep their stored Chinese name.
+    expect(screen.getByText('外部文档')).toBeInTheDocument();
+
+    await expand(container, '组织权限');
+    expect(await screen.findByText('User Management')).toBeInTheDocument();
+    await expand(container, 'User Management');
+    expect(await screen.findByText('Create User')).toBeInTheDocument();
+    await i18n.changeLanguage('zh-CN');
   });
 
   it('left-aligns the menu name column', async () => {
@@ -536,7 +554,9 @@ describe('MenuPage status and component field', () => {
     const dialog = await screen.findByRole('dialog');
     await waitFor(() => expect(screen.getByText('新增菜单')).toBeInTheDocument());
     await waitFor(() => expect(document.querySelector('.ant-segmented-item-selected')?.textContent).toBe('目录'));
-    expect(within(dialog).queryByLabelText('侧边栏可见')).not.toBeInTheDocument();
+    const visibleSwitch = within(dialog).getByRole('switch', { name: '侧边栏可见' });
+    expect(visibleSwitch).toBeChecked();
+    expect(within(dialog).getByText('显示在侧边栏')).toBeInTheDocument();
     fireEvent.change(within(dialog).getByLabelText('菜单名称', { selector: 'input' }), { target: { value: '新目录' } });
     await fillRoutePath('/new-directory');
     expect(within(dialog).queryByLabelText('权限码')).toBeNull();
@@ -547,6 +567,31 @@ describe('MenuPage status and component field', () => {
         expect.objectContaining({ visible: true, routePath: '/new-directory', code: 'new_directory' }),
       ),
     );
+  }, 120000);
+
+  it('shows the sidebar visibility switch as a setting row in the edit drawer', async () => {
+    const { updateResourceApi } = await import('@/api/system');
+    const updateMock = updateResourceApi as ReturnType<typeof vi.fn>;
+    updateMock.mockClear();
+    mockMenus();
+    render(<StrictMode><MenuPage /></StrictMode>);
+    const row = rowOf(await screen.findByText('工作台'));
+    expect(row).not.toBeNull();
+    fireEvent.click(within(row!).getByRole('button', { name: '修改' }));
+
+    const dialog = await screen.findByRole('dialog');
+    const visibleSwitch = await within(dialog).findByRole('switch', { name: '侧边栏可见' });
+    expect(visibleSwitch).toBeChecked();
+    expect(within(dialog).getByText('显示在侧边栏')).toBeInTheDocument();
+    expect(within(dialog).queryByText('状态')).not.toBeInTheDocument();
+
+    fireEvent.click(visibleSwitch);
+    await waitFor(() =>
+      expect(within(dialog).getByText('不在侧边栏显示，页面仍可访问')).toBeInTheDocument(),
+    );
+    fireEvent.click(within(dialog).getByRole('button', { name: /保\s*存/ }));
+    await waitFor(() => expect(updateMock).toHaveBeenCalled());
+    expect(updateMock.mock.calls[0]?.[2]).toMatchObject({ visible: false });
   }, 120000);
 
   it('saves a page without any scope field', async () => {

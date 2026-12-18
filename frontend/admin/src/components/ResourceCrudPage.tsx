@@ -435,10 +435,9 @@ export interface FieldConfig {
   showToday?: boolean;
   rules?: FormRule[] | ((context: FieldRulesContext) => FormRule[]);
   /**
-   * Renders a control inside the text field's trailing slot — e.g. the translate
-   * button the translation page puts in both language columns. It sits in the
-   * input rather than in a row of its own so the action reads as belonging to
-   * that field.
+   * Renders a control inside the text field's trailing slot — e.g. a per-field
+   * action button. It sits in the input rather than in a row of its own so the
+   * action reads as belonging to that field.
    */
   suffix?: (context: FieldSuffixContext) => ReactNode;
   treeTitleRender?: (node: SelectTreeNode) => ReactNode;
@@ -525,6 +524,12 @@ export interface ColumnConfig {
   title: string;
   width?: number;
   render?: (value: unknown, record: ResourceRecord) => ReactNode;
+  /**
+   * Overrides the cell's display text, for code-defined preset labels whose
+   * stored Chinese name is only a fallback (see menuLabel / permLabel). The
+   * icon and ellipsis wrapper are still rendered by the page component.
+   */
+  displayLabel?: (record: ResourceRecord) => string;
   /** dataIndex of the icon field on the record. Renders an icon node before the cell text. */
   iconDataIndex?: string;
   /** Maps raw cell values to display labels (e.g. { directory: "目录", menu: "菜单" }). */
@@ -683,6 +688,8 @@ interface Props {
   title: string;
   /** Override the drawer title when creating (defaults to crud.createTitle). */
   createTitle?: ReactNode;
+  /** Override the create button's label (defaults to common.add). */
+  createButtonLabel?: ReactNode;
   /** Override the drawer title when editing (defaults to crud.editTitle). */
   editTitle?: ReactNode;
   /** Extra controls rendered next to the create button in the list toolbar. */
@@ -979,6 +986,7 @@ export function ResourceCrudPage({
   reloadToken,
   title,
   createTitle,
+  createButtonLabel,
   editTitle,
   toolbarExtra,
   headerTabs,
@@ -1673,10 +1681,14 @@ export function ResourceCrudPage({
             const isEnabledField = listSwitchField.key === "enabled";
             return {
               ...column,
+              align: "center" as const,
+              // English "Enabled"/"Disabled" labels are wider than the
+              // Chinese ones; keep every list switch column wide enough for
+              // the track plus cell padding.
               width:
                 typeof column.width === "number"
-                  ? Math.max(column.width, 100)
-                  : column.width,
+                  ? Math.max(column.width, 120)
+                  : 120,
               ellipsis: false,
               render: (value: unknown, record: ResourceRecord) => {
                 if (isEnabledField && (value == null || value === "")) {
@@ -1730,12 +1742,14 @@ export function ResourceCrudPage({
           // Official Column ellipsis for layout; tip only when truncated
           // (same pattern as 部门管理 → 部门名称).
           if (column.iconDataIndex) {
-            const { iconDataIndex, ...rest } = column;
+            const { iconDataIndex, displayLabel, ...rest } = column;
             return {
               ...rest,
               ellipsis: { showTitle: false },
               render: (_: unknown, record: ResourceRecord) => {
-                const name = displayText(record[rest.dataIndex]);
+                const name = displayLabel
+                  ? displayLabel(record)
+                  : displayText(record[rest.dataIndex]);
                 const icon = String(record[iconDataIndex] || "");
                 // Flex BFC (no width:100%) stays on one line with floated expand
                 // icons and shrinks so .table-panel-ellipsis-tip can show “…”.
@@ -1748,11 +1762,12 @@ export function ResourceCrudPage({
               },
             };
           }
+          const { displayLabel, ...rest } = column;
           return {
-            ...column,
+            ...rest,
             ellipsis: { showTitle: false },
-            render: (value: unknown) => {
-              const text = displayText(value);
+            render: (value: unknown, record: ResourceRecord) => {
+              const text = displayLabel ? displayLabel(record) : displayText(value);
               return <TableEllipsisTip title={text}>{text}</TableEllipsisTip>;
             },
           };
@@ -2034,9 +2049,13 @@ export function ResourceCrudPage({
     actions:
       !hideCreate && hasAccessByCodes([createCode]) ? (
         <Space size={8} wrap>
-          <Tooltip title={t("common.add")}>
+          <Tooltip title={createButtonLabel ?? t("common.add")}>
             <Button
-              aria-label={t("common.add")}
+              aria-label={
+                typeof createButtonLabel === "string"
+                  ? createButtonLabel
+                  : t("common.add")
+              }
               type="primary"
               icon={<Plus size={16} />}
               onClick={openCreate}

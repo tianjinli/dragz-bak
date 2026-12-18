@@ -180,16 +180,60 @@ type SysLoginLog struct {
 	CreatedBy     uint64        `json:"created_by"`
 }
 
+type SysMailConfig struct {
+	ID                int64        `json:"id"`
+	Name              string       `json:"name"`
+	SmtpHost          string       `json:"smtp_host"`
+	SmtpPort          int32        `json:"smtp_port"`
+	Encryption        string       `json:"encryption"`
+	Username          string       `json:"username"`
+	PasswordEncrypted string       `json:"password_encrypted"`
+	SenderName        string       `json:"sender_name"`
+	SenderEmail       string       `json:"sender_email"`
+	IsDefault         bool         `json:"is_default"`
+	Enabled           bool         `json:"enabled"`
+	CreatedAt         time.Time    `json:"created_at"`
+	CreatedBy         uint64       `json:"created_by"`
+	UpdatedAt         time.Time    `json:"updated_at"`
+	UpdatedBy         uint64       `json:"updated_by"`
+	DeletedAt         sql.NullTime `json:"deleted_at"`
+}
+
 type SysMailLog struct {
+	ID           int64        `json:"id"`
+	TenantID     uint64       `json:"tenant_id"`
+	MailConfigID uint64       `json:"mail_config_id"`
+	Source       string       `json:"source"`
+	Recipient    string       `json:"recipient"`
+	Subject      string       `json:"subject"`
+	Content      string       `json:"content"`
+	Status       string       `json:"status"`
+	Error        string       `json:"error"`
+	SentAt       sql.NullTime `json:"sent_at"`
+	TemplateCode string       `json:"template_code"`
+	TemplateLang string       `json:"template_lang"`
+	CreatedAt    time.Time    `json:"created_at"`
+}
+
+type SysMailTemplate struct {
 	ID        int64     `json:"id"`
-	TenantID  uint64    `json:"tenant_id"`
-	Source    string    `json:"source"`
-	Recipient string    `json:"recipient"`
-	Subject   string    `json:"subject"`
-	Content   string    `json:"content"`
-	Status    string    `json:"status"`
-	Error     string    `json:"error"`
+	Code      string    `json:"code"`
+	Category  string    `json:"category"`
+	Enabled   bool      `json:"enabled"`
 	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+	UpdatedBy uint64    `json:"updated_by"`
+}
+
+type SysMailTemplateContent struct {
+	ID          int64     `json:"id"`
+	TemplateID  uint64    `json:"template_id"`
+	Lang        string    `json:"lang"`
+	Subject     string    `json:"subject"`
+	Content     string    `json:"content"`
+	TextContent string    `json:"text_content"`
+	UpdatedAt   time.Time `json:"updated_at"`
+	UpdatedBy   uint64    `json:"updated_by"`
 }
 
 type SysMenu struct {
@@ -337,6 +381,13 @@ type SysPlanEntitlement struct {
 	CreatedBy        uint64    `json:"created_by"`
 	UpdatedAt        time.Time `json:"updated_at"`
 	UpdatedBy        uint64    `json:"updated_by"`
+}
+
+type SysPlanMenu struct {
+	PlanID    uint64    `json:"plan_id"`
+	MenuID    uint64    `json:"menu_id"`
+	CreatedAt time.Time `json:"created_at"`
+	CreatedBy uint64    `json:"created_by"`
 }
 
 type SysPlanVersion struct {
@@ -604,33 +655,6 @@ type SysTenantSubscription struct {
 	UpdatedBy     uint64          `json:"updated_by"`
 }
 
-type SysTranslateCache struct {
-	CacheKey   string    `json:"cache_key"`
-	SourceLang string    `json:"source_lang"`
-	TargetLang string    `json:"target_lang"`
-	SourceText string    `json:"source_text"`
-	ResultText string    `json:"result_text"`
-	Provider   string    `json:"provider"`
-	CreatedAt  time.Time `json:"created_at"`
-	ExpiresAt  time.Time `json:"expires_at"`
-}
-
-type SysTranslation struct {
-	ID        int64     `json:"id"`
-	Code      string    `json:"code"`
-	Lang      string    `json:"lang"`
-	Value     string    `json:"value"`
-	CreatedAt time.Time `json:"created_at"`
-	CreatedBy uint64    `json:"created_by"`
-	UpdatedAt time.Time `json:"updated_at"`
-	UpdatedBy uint64    `json:"updated_by"`
-}
-
-type SysTranslationHiddenCode struct {
-	Code      string    `json:"code"`
-	CreatedAt time.Time `json:"created_at"`
-}
-
 type SysUsageCounter struct {
 	TenantID  uint64    `json:"tenant_id"`
 	QuotaKey  string    `json:"quota_key"`
@@ -694,18 +718,4 @@ type SysUserRole struct {
 	RoleID    uint64    `json:"role_id"`
 	CreatedAt time.Time `json:"created_at"`
 	CreatedBy uint64    `json:"created_by"`
-}
-
-type VPresetEntity struct {
-	Code      interface{} `json:"code"`
-	Source    string      `json:"source"`
-	UpdatedAt time.Time   `json:"updated_at"`
-}
-
-type VPresetSourceRow struct {
-	Namespace string `json:"namespace"`
-	ID        int64  `json:"id"`
-	Code      string `json:"code"`
-	Source    string `json:"source"`
-	Remark    string `json:"remark"`
 }

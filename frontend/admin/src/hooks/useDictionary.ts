@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import i18n from '@/i18n';
 import {
   listDictionaryValuesApi,
   type DictionaryValueRecord,
@@ -24,8 +25,9 @@ export const GENDER_CODE_TO_NUMBER: Record<string, number> = {
 /**
  * Presentation values of one built-in dictionary, keyed by type code.
  *
- * Labels come from the backend already localized (`dict.<code>.<value>`), so
- * callers must not translate them again. Each hook instance re-fetches on
+ * The backend returns the stored Chinese label; the request-language label is
+ * resolved here from the locale pack (`dict.<type>.<value>`), falling back to
+ * the stored name when the key is absent. Each hook instance re-fetches on
  * mount: an administrator can edit dictionary items from 系统设置, and a
  * module-level cache that outlived the page would show stale labels.
  */
@@ -37,7 +39,14 @@ export function useDictionaryValues(code: string): DictionaryView {
     setView(EMPTY);
     void listDictionaryValuesApi(code)
       .then(({ displayType, items }) => {
-        if (!cancelled) setView({ displayType, items, loading: false });
+        if (cancelled) return;
+        const localized = items.map((item) => {
+          const key = `dict.${code}.${item.value}`;
+          return i18n.exists(key)
+            ? { ...item, label: i18n.t(key) }
+            : item;
+        });
+        setView({ displayType, items: localized, loading: false });
       })
       .catch(() => {
         if (!cancelled) setView({ items: [], displayType: '', loading: false });

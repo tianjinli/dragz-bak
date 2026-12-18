@@ -691,7 +691,6 @@ func TestEnableSyncsDeclaredMenus(t *testing.T) {
 				Icon:       "lucide:box",
 				Sort:       10,
 				Type:       "",
-				NameEn:     "Demo",
 				Redirect:   "",
 			}}},
 	}, nil, nil)

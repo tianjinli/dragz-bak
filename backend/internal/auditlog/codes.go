@@ -14,9 +14,8 @@ type Module string
 // Action is a stable operation verb, e.g. "batch_delete".
 type Action string
 
-// Entry is one translatable catalogue row: the stored code plus its two
-// built-in labels. The labels are also seeded into sys_translation so they can
-// be edited from the translation page without a rebuild.
+// Entry is one catalogue row: the stored code plus its two built-in labels,
+// served from this package (no database table involved).
 type Entry struct {
 	Code string
 	ZH   string
@@ -161,12 +160,6 @@ func Modules() []Entry { return append([]Entry(nil), moduleCatalog...) }
 
 // Actions returns a copy of the action catalogue for seeding/UI filters.
 func Actions() []Entry { return append([]Entry(nil), actionCatalog...) }
-
-// ModuleKey is the sys_translation key that labels a module code.
-func ModuleKey(module string) string { return "operation.module." + module }
-
-// ActionKey is the sys_translation key that labels an action code.
-func ActionKey(action string) string { return "operation.action." + action }
 
 // ModuleLabel returns the built-in label for a module code, falling back to the
 // code itself so an unknown value is still readable.

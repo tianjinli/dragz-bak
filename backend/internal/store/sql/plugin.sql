@@ -7,41 +7,6 @@ BEGIN
   END IF;
 END $$
 
--- name: NewPluginRepositoryAlterSysTranslation
-ALTER TABLE sys_translation DROP COLUMN IF EXISTS source_hash
-
--- name: NewPluginRepositoryExecColumns
-DO $$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM information_schema.columns
-    WHERE table_schema = current_schema()
-      AND table_name = 'sys_translation'
-      AND column_name = 'entity_key'
-  ) THEN
-    ALTER TABLE sys_translation ALTER COLUMN entity_key TYPE VARCHAR(255);
-    ALTER TABLE sys_translation RENAME COLUMN entity_key TO "key";
-  END IF;
-  IF EXISTS (
-    SELECT 1 FROM information_schema.columns
-    WHERE table_schema = current_schema()
-      AND table_name = 'sys_translation'
-      AND column_name = 'key'
-  ) THEN
-    ALTER TABLE sys_translation RENAME COLUMN "key" TO code;
-  END IF;
-  IF EXISTS (
-    SELECT 1 FROM information_schema.columns
-    WHERE table_schema = current_schema()
-      AND table_name = 'sys_translation'
-      AND column_name = 'code'
-      AND (data_type <> 'character varying'
-           OR character_maximum_length IS DISTINCT FROM 255)
-  ) THEN
-    ALTER TABLE sys_translation ALTER COLUMN code TYPE VARCHAR(255);
-  END IF;
-END $$
-
 -- name: NewPluginRepositoryExecColumns2
 DO $$
 DECLARE
@@ -774,43 +739,6 @@ BEGIN
       AND table_name = 'sys_scheduled_job'
       AND column_name = 'code'
   ) THEN
-    DELETE FROM sys_translation target
-     USING sys_translation source
-      JOIN sys_scheduled_job j ON source.code = 'job.' || j.code
-     WHERE target.code = 'job.' || j.id::text
-       AND target.lang = source.lang;
-
-    UPDATE sys_translation t
-       SET code = 'job.' || j.id::text
-      FROM sys_scheduled_job j
-     WHERE t.code = 'job.' || j.code;
-
-    DELETE FROM sys_translation_hidden_code target
-     USING sys_translation_hidden_code source
-      JOIN sys_scheduled_job j ON source.code = 'job.' || j.code
-     WHERE target.code = 'job.' || j.id::text;
-
-    UPDATE sys_translation_hidden_code h
-       SET code = 'job.' || j.id::text
-      FROM sys_scheduled_job j
-     WHERE h.code = 'job.' || j.code;
-
-    CREATE OR REPLACE VIEW v_preset_source_row AS
-      SELECT 'menu'::text AS namespace, id, code AS code, name AS source,
-             ''::text AS remark
-      FROM sys_menu WHERE deleted_at IS NULL
-      UNION ALL
-      SELECT 'role', id, code, name, remark FROM sys_role WHERE deleted_at IS NULL
-      UNION ALL
-      SELECT 'dept', id, code, name, '' FROM sys_department WHERE deleted_at IS NULL
-      UNION ALL
-      SELECT 'post', id, code, name, remark FROM sys_position WHERE deleted_at IS NULL
-      UNION ALL
-      SELECT 'job', id, id::text, name, '' FROM sys_scheduled_job WHERE deleted_at IS NULL
-      UNION ALL
-      SELECT 'storage', id, storage_type, name, '' FROM sys_storage_config
-        WHERE deleted_at IS NULL;
-
     ALTER TABLE sys_scheduled_job DROP CONSTRAINT IF EXISTS uk_scheduled_job_code;
     DROP INDEX IF EXISTS uk_scheduled_job_code;
     ALTER TABLE sys_scheduled_job DROP COLUMN code;
@@ -882,78 +810,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM sys_scheduled_job
   WHERE handler = 'cleanup.job_logs' AND deleted_at IS NULL
 )
-
--- name: NewPluginRepositoryExecColumns10
-DO $$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM information_schema.columns
-    WHERE table_schema = current_schema()
-      AND table_name = 'v_preset_entity'
-      AND ordinal_position = 1
-      AND column_name <> 'code'
-  ) OR EXISTS (
-    SELECT 1 FROM information_schema.columns
-    WHERE table_schema = current_schema()
-      AND table_name = 'v_preset_entity'
-      AND column_name = 'source'
-      AND data_type <> 'character varying'
-  ) THEN
-    DROP VIEW IF EXISTS v_preset_entity;
-  END IF;
-END $$
-
--- name: NewPluginRepositoryCreateVPresetEntity
-CREATE OR REPLACE VIEW v_preset_entity AS
-  SELECT 'menu.' || code AS code, name AS source, updated_at FROM sys_menu
-    WHERE deleted_at IS NULL AND type IN ('page', 'directory')
-  UNION ALL
-  SELECT 'perm.' || code, name, updated_at FROM sys_menu
-    WHERE deleted_at IS NULL AND type = 'button'
-  UNION ALL
-  SELECT 'dict.' || code, name, updated_at FROM sys_dict_type
-    WHERE deleted_at IS NULL AND is_system = TRUE
-  UNION ALL
-  SELECT 'dict.' || dt.code || '.' || di.value, di.label, di.updated_at
-    FROM sys_dict_item di JOIN sys_dict_type dt ON dt.id = di.dict_type_id
-    WHERE di.deleted_at IS NULL AND dt.deleted_at IS NULL AND dt.is_system = TRUE
-  UNION ALL
-  SELECT code, value::varchar(128), updated_at FROM sys_translation
-    WHERE lang = 'zh' AND code LIKE 'operation.%'
-
--- name: NewPluginRepositoryAlterVPresetEntity
-ALTER VIEW v_preset_entity RESET (security_invoker)
-
--- name: NewPluginRepositoryExecColumns11
-DO $$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM information_schema.columns
-    WHERE table_schema = current_schema()
-      AND table_name = 'v_preset_source_row'
-      AND column_name = 'source'
-      AND data_type <> 'character varying'
-  ) THEN
-    DROP VIEW IF EXISTS v_preset_source_row;
-  END IF;
-END $$
-
--- name: NewPluginRepositoryCreateVPresetSourceRow
-CREATE OR REPLACE VIEW v_preset_source_row AS
-  SELECT 'menu'::text AS namespace, id, code AS code, name AS source,
-         ''::text AS remark
-  FROM sys_menu WHERE deleted_at IS NULL
-  UNION ALL
-  SELECT 'role', id, code, name, remark FROM sys_role WHERE deleted_at IS NULL
-  UNION ALL
-  SELECT 'dept', id, code, name, '' FROM sys_department WHERE deleted_at IS NULL
-  UNION ALL
-  SELECT 'post', id, code, name, remark FROM sys_position WHERE deleted_at IS NULL
-  UNION ALL
-  SELECT 'job', id, id::text, name, '' FROM sys_scheduled_job WHERE deleted_at IS NULL
-  UNION ALL
-  SELECT 'storage', id, storage_type, name, '' FROM sys_storage_config
-    WHERE deleted_at IS NULL
 
 -- name: NewPluginRepositoryCreateAppCurrentTenantId
 CREATE OR REPLACE FUNCTION app_current_tenant_id()
@@ -1836,9 +1692,6 @@ DROP TABLE IF EXISTS sys_tenant_entitlement CASCADE
 -- name: NewPluginRepositoryUpdateSysMenu
 UPDATE sys_menu SET deleted_at = NOW(), updated_at = NOW() WHERE code = 'platform_invoices' AND deleted_at IS NULL
 
--- name: NewPluginRepositoryDeleteSysTranslation
-DELETE FROM sys_translation WHERE code = 'menu.platform_invoices'
-
 -- name: NewPluginRepositoryUpdateSysTenantQuota2
 UPDATE sys_tenant_quota q
 SET used_value = m.total, updated_at = NOW()
@@ -2096,24 +1949,6 @@ WHERE code = 'settings'
   AND deleted_at IS NULL
   AND redirect IS DISTINCT FROM '/settings/members'
 
--- name: NewPluginRepositoryInsertSysTranslation
-INSERT INTO sys_translation (code, lang, value)
-SELECT v.code, 'en', v.value
-FROM (VALUES
-  ('menu.platform', 'Platform'),
-  ('menu.platform_tenants', 'Tenants'),
-  ('menu.platform_plans', 'Plans'),
-  ('menu.system_member', 'Members'),
-  ('menu.system_invite', 'Invite Records'),
-  ('menu.system_mail_log', 'Mail Logs'),
-  ('menu.system_tenant_config', 'Tenant Settings'),
-  ('menu.system_job_log', 'Execution Logs')
-) AS v(code, value)
-WHERE NOT EXISTS (
-  SELECT 1 FROM sys_translation t
-  WHERE t.code = v.code AND t.lang = 'en'
-)
-
 -- name: NewPluginRepositoryCreateUkDepartmentTenantId2
 CREATE UNIQUE INDEX IF NOT EXISTS uk_department_tenant_id ON sys_department (tenant_id, id)
 
@@ -2335,67 +2170,6 @@ ALTER TABLE sys_tenant_invite ADD COLUMN IF NOT EXISTS revoked_at TIMESTAMPTZ NU
 -- name: NewPluginRepositoryAlterSysTenantInvite7
 ALTER TABLE sys_tenant_invite ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 
--- name: NewPluginRepositoryExecColumns13
-DO $$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM information_schema.columns
-    WHERE table_schema = current_schema()
-      AND table_name = 'sys_translation'
-      AND column_name = 'tenant_id'
-  ) THEN
-    DELETE FROM sys_translation t
-    USING (
-      SELECT entity_key, lang, MAX(tenant_id) AS keep_tenant
-      FROM sys_translation
-      GROUP BY entity_key, lang
-      HAVING count(*) > 1
-    ) d
-    WHERE t.entity_key = d.entity_key
-      AND t.lang = d.lang
-      AND t.tenant_id < d.keep_tenant;
-
-    ALTER TABLE sys_translation DROP CONSTRAINT IF EXISTS uk_translation_entity_lang;
-    DROP INDEX IF EXISTS uk_translation_entity_lang;
-    DROP INDEX IF EXISTS idx_translation_lang;
-    DROP POLICY IF EXISTS tenant_isolation ON sys_translation;
-    DROP POLICY IF EXISTS translation_read ON sys_translation;
-    DROP POLICY IF EXISTS translation_write ON sys_translation;
-    ALTER TABLE sys_translation NO FORCE ROW LEVEL SECURITY;
-    ALTER TABLE sys_translation DISABLE ROW LEVEL SECURITY;
-    ALTER TABLE sys_translation DROP COLUMN tenant_id;
-    CREATE UNIQUE INDEX IF NOT EXISTS uk_translation_entity_lang
-      ON sys_translation (entity_key, lang);
-    CREATE INDEX IF NOT EXISTS idx_translation_lang ON sys_translation (lang);
-  END IF;
-END $$
-
--- name: NewPluginRepositoryCreateSysTranslationHiddenCode
-CREATE TABLE IF NOT EXISTS sys_translation_hidden_code (
-  code VARCHAR(255) PRIMARY KEY,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-)
-
--- name: NewPluginRepositoryDeleteSysTranslationHiddenCode
-DELETE FROM sys_translation_hidden_code h
-  WHERE EXISTS (SELECT 1 FROM sys_translation t WHERE t.code = h.code)
-
--- name: NewPluginRepositoryCreateSysTranslateCache
-CREATE TABLE IF NOT EXISTS sys_translate_cache (
-  cache_key VARCHAR(32) PRIMARY KEY,
-  source_lang VARCHAR(16) NOT NULL,
-  target_lang VARCHAR(16) NOT NULL,
-  source_text TEXT NOT NULL,
-  result_text TEXT NOT NULL,
-  provider VARCHAR(32) NOT NULL DEFAULT '',
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  expires_at TIMESTAMPTZ NOT NULL
-)
-
--- name: NewPluginRepositoryCreateIdxTranslateCacheExpires
-CREATE INDEX IF NOT EXISTS idx_translate_cache_expires
-  ON sys_translate_cache (expires_at)
-
 -- name: NewPluginRepositoryAlterSysDepartment3
 ALTER TABLE sys_department ADD COLUMN IF NOT EXISTS created_by BIGINT NOT NULL DEFAULT 0
 
@@ -2461,12 +2235,6 @@ ALTER TABLE sys_scheduled_job ADD COLUMN IF NOT EXISTS created_by BIGINT NOT NUL
 
 -- name: NewPluginRepositoryAlterSysScheduledJob2
 ALTER TABLE sys_scheduled_job ADD COLUMN IF NOT EXISTS updated_by BIGINT NOT NULL DEFAULT 0
-
--- name: NewPluginRepositoryAlterSysTranslation2
-ALTER TABLE sys_translation ADD COLUMN IF NOT EXISTS created_by BIGINT NOT NULL DEFAULT 0
-
--- name: NewPluginRepositoryAlterSysTranslation3
-ALTER TABLE sys_translation ADD COLUMN IF NOT EXISTS updated_by BIGINT NOT NULL DEFAULT 0
 
 -- name: NewPluginRepositoryAlterSysMenu12
 ALTER TABLE sys_menu ADD COLUMN IF NOT EXISTS updated_by BIGINT NOT NULL DEFAULT 0
@@ -2582,9 +2350,6 @@ DELETE FROM sys_role_menu WHERE menu_id IN (
 -- name: NewPluginRepositoryDeleteSysMenu3
 DELETE FROM sys_menu WHERE code = 'system_billing'
 
--- name: NewPluginRepositoryDeleteSysTranslation2
-DELETE FROM sys_translation WHERE code = 'menu.system_billing'
-
 -- name: NewPluginRepositoryDeleteSysRoleMenu4
 DELETE FROM sys_role_menu WHERE menu_id IN (
   SELECT id FROM sys_menu
@@ -2608,9 +2373,6 @@ DELETE FROM sys_role_menu WHERE menu_id IN (
 -- name: NewPluginRepositoryDeleteSysMenu5
 DELETE FROM sys_menu WHERE code = 'system_cache'
 
--- name: NewPluginRepositoryDeleteSysTranslation3
-DELETE FROM sys_translation WHERE code = 'menu.system_cache'
-
 -- name: NewPluginRepositoryDeleteSysRoleMenu6
 DELETE FROM sys_role_menu WHERE menu_id IN (
 	  SELECT id FROM sys_menu WHERE code = 'platform_operators'
@@ -2618,9 +2380,6 @@ DELETE FROM sys_role_menu WHERE menu_id IN (
 
 -- name: NewPluginRepositoryDeleteSysMenu6
 DELETE FROM sys_menu WHERE code = 'platform_operators'
-
--- name: NewPluginRepositoryDeleteSysTranslation4
-DELETE FROM sys_translation WHERE code = 'menu.platform_operators'
 
 -- name: NewPluginRepositoryDropSysPlatformOperator
 DROP TABLE IF EXISTS sys_platform_operator
@@ -2657,10 +2416,6 @@ WITH RECURSIVE personal AS (
 	  INNER JOIN personal parent ON child.parent_id = parent.id
 	)
 	DELETE FROM sys_menu WHERE id IN (SELECT id FROM personal)
-
--- name: NewPluginRepositoryDeleteSysTranslation5
-DELETE FROM sys_translation
-  WHERE code IN ('menu.personal', 'menu.profile', 'menu.change_password', 'menu.system_my_message')
 
 -- name: NewPluginRepositoryUpdateSysMenu7
 UPDATE sys_menu
@@ -2716,36 +2471,6 @@ WHERE code = 'operations' AND deleted_at IS NULL
   AND (name <> '运维审计' OR route_path <> '/operations'
        OR redirect <> '/operations/online-users' OR icon <> 'lucide:shield' OR sort <> 50)
 
--- name: NewPluginRepositoryUpdateSysTranslation
-UPDATE sys_translation SET code = 'menu.operations', updated_at = NOW()
-WHERE code IN ('menu.security', 'menu.ops')
-  AND NOT EXISTS (
-    SELECT 1 FROM sys_translation t WHERE t.code = 'menu.operations' AND t.lang = sys_translation.lang
-  )
-
--- name: NewPluginRepositoryUpdateSysTranslation2
-UPDATE sys_translation SET value = 'Operations & Audit', updated_at = NOW()
-WHERE code = 'menu.operations' AND lang = 'en' AND value <> 'Operations & Audit'
-
--- name: NewPluginRepositoryUpdateSysTranslation3
-UPDATE sys_translation SET value = 'System Management', updated_at = NOW()
-WHERE code = 'menu.settings' AND lang = 'en' AND value IN ('Settings', 'System Settings')
-
--- name: NewPluginRepositoryUpdateSysTranslation4
-UPDATE sys_translation SET value = 'Configuration', updated_at = NOW()
-WHERE code = 'menu.system_config' AND lang = 'en' AND value IN ('Config Parameters', 'Parameters')
-
--- name: NewPluginRepositoryUpdateSysTranslation5
-UPDATE sys_translation SET value = 'Plugins', updated_at = NOW()
-WHERE code = 'menu.system_plugin' AND lang = 'en' AND value IN ('Plugin Center', 'Plugins Center')
-
--- name: NewPluginRepositoryInsertSysTranslation2
-INSERT INTO sys_translation (code, lang, value)
-SELECT 'menu.operations', 'en', 'Operations & Audit'
-WHERE NOT EXISTS (
-  SELECT 1 FROM sys_translation t WHERE t.code = 'menu.operations' AND t.lang = 'en'
-)
-
 -- name: NewPluginRepositoryUpdateSysMenu13
 UPDATE sys_menu m
 SET parent_id = p.id, name = '文件管理', route_path = '/settings/files',
@@ -2756,10 +2481,6 @@ WHERE m.code = 'system_file' AND m.deleted_at IS NULL
   AND (m.parent_id <> p.id OR m.name <> '文件管理'
        OR m.route_path <> '/settings/files' OR m.sort <> 26)
 
--- name: NewPluginRepositoryUpdateSysTranslation6
-UPDATE sys_translation SET value = 'File Management', updated_at = NOW()
-WHERE code = 'menu.system_file' AND lang = 'en' AND value <> 'File Management'
-
 -- name: NewPluginRepositoryUpdateSysMenu14
 UPDATE sys_menu m
 SET parent_id = p.id, route_path = '/settings/notices', sort = 25, updated_at = NOW()
@@ -2767,16 +2488,6 @@ FROM sys_menu p
 WHERE m.code = 'system_notice' AND m.deleted_at IS NULL
   AND p.code = 'settings' AND p.deleted_at IS NULL
   AND (m.parent_id <> p.id OR m.route_path <> '/settings/notices' OR m.sort <> 25)
-
--- name: NewPluginRepositoryUpdateSysMenu15
-UPDATE sys_menu m
-SET parent_id = p.id, route_path = '/platform/translations',
-    sort = 76, updated_at = NOW()
-FROM sys_menu p
-WHERE m.code = 'system_translation' AND m.deleted_at IS NULL
-  AND p.code = 'platform' AND p.deleted_at IS NULL
-  AND (m.parent_id IS DISTINCT FROM p.id
-       OR m.route_path IS DISTINCT FROM '/platform/translations' OR m.sort <> 76)
 
 -- name: NewPluginRepositoryUpdateSysMenu16
 UPDATE sys_menu m
@@ -2851,7 +2562,7 @@ WHERE menu_id IN (SELECT id FROM sys_menu WHERE code = 'organization')
 -- name: NewPluginRepositoryWithSysMenu4
 WITH RECURSIVE moved AS (
   SELECT id FROM sys_menu
-  WHERE code IN ('system_menu', 'system_dict', 'system_translation', 'system_config', 'system_plugin')
+  WHERE code IN ('system_menu', 'system_dict', 'system_config', 'system_plugin')
   UNION ALL
   SELECT child.id FROM sys_menu child
   INNER JOIN moved parent ON child.parent_id = parent.id
@@ -2862,7 +2573,7 @@ DELETE FROM sys_plan_menu WHERE menu_id IN (SELECT id FROM moved)
 -- name: NewPluginRepositoryWithSysMenu5
 WITH RECURSIVE moved AS (
   SELECT id FROM sys_menu
-  WHERE code IN ('system_menu', 'system_dict', 'system_translation', 'system_config', 'system_plugin')
+  WHERE code IN ('system_menu', 'system_dict', 'system_config', 'system_plugin')
   UNION ALL
   SELECT child.id FROM sys_menu child
   INNER JOIN moved parent ON child.parent_id = parent.id
@@ -2982,13 +2693,6 @@ DELETE FROM sys_menu WHERE code IN (
   'system_token', 'system_error_log', 'system_webhook'
 )
 
--- name: NewPluginRepositoryDeleteSysTranslation6
-DELETE FROM sys_translation WHERE code IN (
-  'menu.messages', 'menu.files', 'menu.file_assets', 'menu.tools', 'menu.security', 'menu.ops',
-  'menu.my_messages', 'menu.system_file_recycle', 'menu.system_storage',
-  'menu.system_token', 'menu.system_error_log', 'menu.system_webhook'
-)
-
 -- name: NewPluginRepositoryInsertSysDictType
 INSERT INTO sys_dict_type (code, name, display_type, enabled, is_system, remark)
 SELECT v.code, v.name, v.display_type, TRUE, TRUE, v.remark
@@ -3028,39 +2732,17 @@ FROM sys_dict_type t
 WHERE i.dict_type_id = t.id AND t.code = 'user_sex'
   AND i.value = 'unknown' AND i.label = '未知' AND i.deleted_at IS NULL
 
--- name: NewPluginRepositoryInsertSysTranslation3
-INSERT INTO sys_translation (code, lang, value)
-SELECT v.code, 'en', v.value
-FROM (VALUES
-  ('dict.user_sex', 'Gender'),
-  ('dict.priority', 'Priority'),
-  ('dict.mail_source', 'Mail Source'),
-  ('dict.user_sex.male', 'Male'),
-  ('dict.user_sex.female', 'Female'),
-  ('dict.user_sex.unknown', 'Undisclosed'),
-  ('dict.priority.low', 'Low'),
-  ('dict.priority.middle', 'Medium'),
-  ('dict.priority.high', 'High'),
-  ('dict.mail_source.invite', 'Invitation'),
-  ('dict.mail_source.test', 'Test email'),
-  ('dict.mail_source.verify', 'Verification code')
-) AS v(code, value)
-WHERE NOT EXISTS (
-  SELECT 1 FROM sys_translation t
-  WHERE t.code = v.code AND t.lang = 'en'
-)
-
--- name: NewPluginRepositoryUpdateSysTranslation7
-UPDATE sys_translation SET value = 'Undisclosed', updated_at = NOW()
-WHERE code = 'dict.user_sex.unknown' AND lang = 'en' AND value = 'Unknown'
-
 -- name: NewPluginRepositoryCreateSysPlanMenu
 CREATE TABLE IF NOT EXISTS sys_plan_menu (
   plan_id BIGINT NOT NULL,
   menu_id BIGINT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by BIGINT NOT NULL DEFAULT 0,
   PRIMARY KEY (plan_id, menu_id)
 )
+
+-- name: NewPluginRepositoryAlterSysPlanMenu
+ALTER TABLE sys_plan_menu ADD COLUMN IF NOT EXISTS created_by BIGINT NOT NULL DEFAULT 0
 
 -- name: NewPluginRepositoryExecPgConstraint
 DO $$
@@ -3300,20 +2982,6 @@ SELECT to_regclass('public.sys_api_permission') IS NOT NULL
 -- name: UninstallPluginDeleteSysPluginMigration
 DELETE FROM sys_plugin_migration WHERE plugin_id = $1
 
--- name: UninstallPluginDeleteSysTranslation
-DELETE FROM sys_translation WHERE code IN (
-		    SELECT 'menu.' || code FROM sys_menu WHERE plugin_id = $1
-		    UNION ALL
-		    SELECT 'perm.' || code FROM sys_menu WHERE plugin_id = $1
-		  )
-
--- name: UninstallPluginDeleteSysTranslationHiddenCode
-DELETE FROM sys_translation_hidden_code WHERE code IN (
-		    SELECT 'menu.' || code FROM sys_menu WHERE plugin_id = $1
-		    UNION ALL
-		    SELECT 'perm.' || code FROM sys_menu WHERE plugin_id = $1
-		  )
-
 -- name: UninstallPluginDeleteSysRoleMenu
 DELETE FROM sys_role_menu WHERE menu_id IN (SELECT id FROM sys_menu WHERE plugin_id = $1)
 
@@ -3420,8 +3088,8 @@ ON CONFLICT (code) DO NOTHING
 
 -- name: RetireMailTemplatePageMenu
 -- 邮件模板 became a tab of 配置管理 (2026-12-17, migrations/103). Re-parent the
--- permission buttons under system_config, then retire the standalone page row
--- and its translation. Idempotent: matches nothing after the first run.
+-- permission buttons under system_config, then retire the standalone page row.
+-- Idempotent: matches nothing after the first run.
 UPDATE sys_menu child
 SET parent_id = p.id,
     updated_at = NOW()
@@ -3446,4 +3114,41 @@ WHERE code = 'system_mail_template'
     SELECT 1 FROM sys_menu child
     WHERE child.parent_id = sys_menu.id AND child.deleted_at IS NULL
   );
-DELETE FROM sys_translation WHERE code = 'menu.system_mail_template';
+-- name: NewPluginRepositoryInsertSysMenuConfigTabs
+-- 配置管理 tabs as hidden pages (2026-12-17, migrations/104). The sidebar
+-- filters visible = TRUE, so these rows only shape the menu / grant tree and
+-- give every tab's permission buttons a parent. Idempotent.
+INSERT INTO sys_menu
+  (parent_id, type, name, code, route_name, route_path, component, redirect, icon, sort, enabled, visible, plugin_id)
+SELECT p.id, 'page', v.name, v.code, v.route_name, v.route_path,
+       '/system/config/index', '', v.icon, v.sort, TRUE, FALSE, ''
+FROM sys_menu p
+CROSS JOIN (VALUES
+  ('网站配置', 'system_config_website', 'SystemConfigWebsite', '/platform/config?tab=website', 'lucide:globe', 1),
+  ('邮件配置', 'system_config_mail', 'SystemConfigMail', '/platform/config?tab=mail', 'lucide:mail', 2),
+  ('邮件模板', 'system_config_mail_template', 'SystemConfigMailTemplate', '/platform/config?tab=mail-template', 'lucide:mails', 3),
+  ('存储配置', 'system_config_storage', 'SystemConfigStorage', '/platform/config?tab=storage', 'lucide:database-zap', 4)
+) AS v(name, code, route_name, route_path, icon, sort)
+WHERE p.code = 'system_config' AND p.deleted_at IS NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM sys_menu m WHERE m.code = v.code AND m.deleted_at IS NULL
+  )
+
+-- name: NewPluginRepositoryUpdateSysMenuConfigTabButtons
+UPDATE sys_menu child
+SET parent_id = p.id,
+    updated_at = NOW()
+FROM (VALUES
+  ('system_config_website', 'system:config:query'),
+  ('system_config_website', 'system:config:update'),
+  ('system_config_website', 'system:config:auth-provider'),
+  ('system_config_mail', 'system:config:mail'),
+  ('system_config_mail_template', 'system:mail-template:query'),
+  ('system_config_mail_template', 'system:mail-template:update'),
+  ('system_config_storage', 'system:config:storage')
+) AS v(parent_code, child_code)
+JOIN sys_menu p ON p.code = v.parent_code AND p.deleted_at IS NULL
+WHERE child.code = v.child_code
+  AND child.type = 'button'
+  AND child.deleted_at IS NULL
+  AND child.parent_id IS DISTINCT FROM p.id

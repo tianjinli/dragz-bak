@@ -13,6 +13,9 @@ void i18n.use(initReactI18next).init({
   lng: 'zh-CN',
   fallbackLng: 'zh-CN',
   interpolation: { escapeValue: false },
+  // Preset-label keys embed permission codes (perm.system:user:create), so the
+  // default ':' namespace separator must stay off — it would split the key.
+  nsSeparator: false,
   // Resources are bundled, so initialise synchronously: the first render already
   // sees translations instead of raw keys (and tests need no await).
   initAsync: false,

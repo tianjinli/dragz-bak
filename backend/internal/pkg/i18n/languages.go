@@ -8,37 +8,18 @@ import (
 )
 
 // SourceLanguage is the language preset data is authored in. It is stored
-// inline in the owning tables' text columns, so it never needs a
-// sys_translation row and never triggers a lookup.
+// inline in the owning tables' text columns; other languages come from the
+// frontend locale packs, not from a database table.
 const SourceLanguage = "zh"
 
-// targetLanguages lists the languages preset data can be translated into, as
-// sys_translation.lang codes. Chinese is the source and never appears here.
+// targetLanguages lists the languages preset data can be read in besides the
+// source. Chinese is the source and never appears here.
 //
 // English is the only target today: the admin ships a Chinese and an English
 // interface, and preset data (menus, roles, departments, ...) is maintained in
 // both. The list is the single place to extend when the product needs another
-// language — Lang, the translation page and its validation all read from here.
+// language — Lang and Resolve read from here.
 var targetLanguages = []string{"en"}
-
-// TargetLanguage is the language preset data is translated into first, i.e. the
-// one the translation page edits next to the Chinese source. Empty when no
-// target is registered.
-func TargetLanguage() string {
-	if len(targetLanguages) == 0 {
-		return ""
-	}
-	return targetLanguages[0]
-}
-
-// TargetLanguages lists every language preset data can be translated into, in
-// registration order. A copy: callers (the translation page's language picker)
-// must not be able to rewrite the registry.
-func TargetLanguages() []string {
-	out := make([]string, len(targetLanguages))
-	copy(out, targetLanguages)
-	return out
-}
 
 // baseTag lowercases a BCP-47 tag and keeps the primary subtag: "en-US" -> "en".
 //

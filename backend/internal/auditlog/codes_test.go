@@ -83,16 +83,13 @@ func TestNormalizeStored(t *testing.T) {
 	}
 }
 
-func TestCatalogLabelsAndKeys(t *testing.T) {
+func TestCatalogLabels(t *testing.T) {
 	if len(Modules()) == 0 || len(Actions()) == 0 {
 		t.Fatal("catalogue must not be empty")
 	}
 	for _, entry := range Modules() {
 		if !ValidModule(entry.Code) {
 			t.Errorf("module %q is not valid", entry.Code)
-		}
-		if ModuleKey(entry.Code) != "operation.module."+entry.Code {
-			t.Errorf("unexpected module key for %q", entry.Code)
 		}
 		if ModuleLabel(entry.Code, "zh") != entry.ZH || ModuleLabel(entry.Code, "en") != entry.EN {
 			t.Errorf("label mismatch for module %q", entry.Code)
@@ -101,9 +98,6 @@ func TestCatalogLabelsAndKeys(t *testing.T) {
 	for _, entry := range Actions() {
 		if !ValidAction(entry.Code) {
 			t.Errorf("action %q is not valid", entry.Code)
-		}
-		if ActionKey(entry.Code) != "operation.action."+entry.Code {
-			t.Errorf("unexpected action key for %q", entry.Code)
 		}
 		if ActionLabel(entry.Code, "zh") != entry.ZH || ActionLabel(entry.Code, "en") != entry.EN {
 			t.Errorf("label mismatch for action %q", entry.Code)

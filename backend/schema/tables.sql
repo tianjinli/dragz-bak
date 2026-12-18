@@ -801,111 +801,6 @@ RETURNS BOOLEAN LANGUAGE sql STABLE AS $$
   SELECT EXISTS(SELECT 1 FROM descendants WHERE id = p_parent_id);
 $$;
 
--- Admin-maintainable translations for preset (seeded) data. The default
--- language (Chinese) lives in the owning table's text column; this table only
--- stores other languages, keyed by a stable entity key that survives renames.
--- Translation management currently offers:
---   menu.<menu code>          page/directory rows of sys_menu
---   perm.<permission code>    button rows of sys_menu (written by the sync)
---   dict.<dict code>.<value>  built-in sys_dict_item labels
--- Other keys (role/dept/post/job/storage/dicttype) may still exist for runtime
--- lookups but are not listed on the translation page.
---
--- Translations are global: one visible row per (code, lang). Codes are built
--- from business codes and shared by the whole installation, so a single
--- translation serves every reader; clearing a row falls back to the Chinese
--- source text held by the owning table. The constraint keeps its historical
--- name so existing installs need no index rebuild.
-CREATE TABLE sys_translation (
-  id BIGSERIAL,
-  code VARCHAR(255) NOT NULL,
-  lang VARCHAR(16) NOT NULL,
-  value TEXT NOT NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  created_by BIGINT NOT NULL DEFAULT 0,
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_by BIGINT NOT NULL DEFAULT 0,
-  PRIMARY KEY (id),
-  CONSTRAINT uk_translation_entity_lang UNIQUE (code, lang)
-);
-
-CREATE INDEX idx_translation_lang ON sys_translation (lang);
-
--- Codes deleted from the translation page. The preset entity (menu, dict,
--- button, ...) is left untouched; only its row in the translation list and the
--- completion counts are suppressed. Saving a translation clears the marker.
--- Global by design, like sys_translation itself: no tenant_id and no RLS.
-CREATE TABLE sys_translation_hidden_code (
-  code VARCHAR(255) PRIMARY KEY,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
--- Persistent machine-translation cache (migration 041). A result is a pure
--- function of (source_lang, target_lang, source_text), so rows are shared
--- across processes. Rows expire; the store prunes on write.
-CREATE TABLE sys_translate_cache (
-  cache_key VARCHAR(32) PRIMARY KEY,
-  source_lang VARCHAR(16) NOT NULL,
-  target_lang VARCHAR(16) NOT NULL,
-  source_text TEXT NOT NULL,
-  result_text TEXT NOT NULL,
-  provider VARCHAR(32) NOT NULL DEFAULT '',
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  expires_at TIMESTAMPTZ NOT NULL
-);
-
-CREATE INDEX idx_translate_cache_expires ON sys_translate_cache (expires_at);
-
--- Every preset entity that can carry a translation, as
--- (code, source text, updated_at). One view so a translatable namespace is
--- registered in exactly one place: the translation page's lists, its candidates
--- and the source-language write-back all read from here. Adding a namespace is
--- one UNION here plus one case in store.(*AuthRepository).writeSourceText.
-CREATE VIEW v_preset_entity AS
-  -- Only the first branch carries the column names: a CREATE VIEW column list
-  -- is legal SQL but sqlc cannot read it, so the aliases live on the SELECT.
-  -- Translation management is intentionally narrow: menu permissions plus
-  -- built-in dictionary items. Other namespaces keep their sys_translation
-  -- rows for runtime lookups but are not offered on the translation page.
-  SELECT 'menu.' || code AS code, name AS source, updated_at FROM sys_menu
-    WHERE deleted_at IS NULL AND type IN ('page', 'directory')
-  UNION ALL
-  SELECT 'perm.' || code, name, updated_at FROM sys_menu
-    WHERE deleted_at IS NULL AND type = 'button'
-  UNION ALL
-  SELECT 'dict.' || dt.code || '.' || di.value, di.label, di.updated_at
-    FROM sys_dict_item di JOIN sys_dict_type dt ON dt.id = di.dict_type_id
-    WHERE di.deleted_at IS NULL AND dt.deleted_at IS NULL AND dt.is_system = TRUE
-  UNION ALL
-  -- operation.* has no owning table: the Chinese label is the zh row stored in
-  -- sys_translation itself, so the translation page can maintain module/action
-  -- labels without a new table or a menu_id column.
-  SELECT code, value::varchar(128), updated_at FROM sys_translation
-    WHERE lang = 'zh' AND code LIKE 'operation.%';
-
--- The same catalog addressed by row id instead of entity key, for the write
--- side: a save made in another language has to keep the source columns intact
--- and refile the entity's translations when its code changed, so it needs the
--- row's current code and text before it writes. namespace names the owning
--- table (menu covers permission buttons too; they are sys_menu rows as well).
-CREATE VIEW v_preset_source_row AS
-  -- Only the first branch carries the column names: a CREATE VIEW column list
-  -- is legal SQL but sqlc cannot read it, so the aliases live on the SELECT.
-  SELECT 'menu'::text AS namespace, id, code AS code, name AS source,
-         ''::text AS remark
-  FROM sys_menu WHERE deleted_at IS NULL
-  UNION ALL
-  SELECT 'role', id, code, name, remark FROM sys_role WHERE deleted_at IS NULL
-  UNION ALL
-  SELECT 'dept', id, code, name, '' FROM sys_department WHERE deleted_at IS NULL
-  UNION ALL
-  SELECT 'post', id, code, name, remark FROM sys_position WHERE deleted_at IS NULL
-  UNION ALL
-  SELECT 'job', id, id::text, name, '' FROM sys_scheduled_job WHERE deleted_at IS NULL
-  UNION ALL
-  SELECT 'storage', id, storage_type, name, '' FROM sys_storage_config
-    WHERE deleted_at IS NULL;
-
 -- Shared-database tenants. Row level security for these tables, and the
 -- BEFORE INSERT trigger that fills tenant_id, live in migrations/013_multitenant.sql.
 -- Bootstrap must SET app.rls_bypass=on before it reads or writes them.
@@ -1056,6 +951,14 @@ CREATE TABLE sys_plan_entitlement (
 );
 
 CREATE UNIQUE INDEX uk_plan_entitlement ON sys_plan_entitlement (plan_id, entitlement_key);
+
+CREATE TABLE sys_plan_menu (
+  plan_id BIGINT NOT NULL,
+  menu_id BIGINT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by BIGINT NOT NULL DEFAULT 0,
+  PRIMARY KEY (plan_id, menu_id)
+);
 
 CREATE TABLE sys_tenant_subscription (
   id BIGSERIAL,

@@ -15,7 +15,7 @@ describe('AuthIntro', () => {
     expect(screen.getByRole('heading', { level: 2, name: '插件式后台底座，为二次开发而生' })).toBeInTheDocument();
     expect(screen.getByText(/共享库 \+ PostgreSQL RLS/)).toBeInTheDocument();
     expect(screen.getByText(/Casbin 权限码精确到菜单与按钮/)).toBeInTheDocument();
-    expect(screen.getByText(/翻译管理里只填中文/)).toBeInTheDocument();
+    expect(screen.getByText(/文案都在语言包里维护/)).toBeInTheDocument();
     expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual([
       '编译期插件',
       '租户级隔离',

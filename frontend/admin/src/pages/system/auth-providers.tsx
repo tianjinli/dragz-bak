@@ -7,9 +7,9 @@ export const AuthProviderPage = () => {
     <ResourceCrudPage
       title={t("system.settings.authProvider.title")}
       endpoint="/system/auth-providers"
-      createCode="system:config:auth-provider"
-      updateCode="system:config:auth-provider"
-      deleteCode="system:config:auth-provider"
+      createCode="system:config:auth-provider:create"
+      updateCode="system:config:auth-provider:update"
+      deleteCode="system:config:auth-provider:delete"
       columns={[
         { title: t("common.name"), dataIndex: "name" },
         { title: t("common.type"), dataIndex: "type" },

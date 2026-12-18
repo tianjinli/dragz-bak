@@ -356,18 +356,9 @@ func profileHandler(ctx *app.Context) http.HandlerFunc {
 			fail(w, r, http.StatusInternalServerError, 50000, "errors.role_load_failed")
 			return
 		}
-		// Role names are preset data: the row keeps the source-language text,
-		// and sys_translation carries the other languages under role.<code>.
-		// Without this the avatar menu showed 超级管理员 in an English UI.
-		roles = localizePreset(r, ctx.Auth, roles,
-			func(role store.UserRole) []string {
-				return []string{"role." + role.Code}
-			},
-			func(role *store.UserRole, values map[string]string) {
-				if s, ok := values["role."+role.Code]; ok {
-					role.Name = s
-				}
-			})
+		// Role/department/position names are preset data in their owning
+		// columns; the frontend resolves the display language from its locale
+		// packs (t('role.'+code) ?? name).
 		roleCodes := make([]string, 0, len(roles))
 		roleNames := make([]string, 0, len(roles))
 		for _, role := range roles {
@@ -384,21 +375,11 @@ func profileHandler(ctx *app.Context) http.HandlerFunc {
 			fail(w, r, http.StatusInternalServerError, 50000, "errors.department_load_failed")
 			return
 		}
-		// The department name is preset data like the role names above: the
-		// stored text is the source, sys_translation carries the rest.
-		department = localizeRef(r, ctx.Auth, "dept.", department)
 		positions, err := ctx.Auth.UserPositions(r.Context(), userID)
 		if err != nil {
 			fail(w, r, http.StatusInternalServerError, 50000, "errors.position_load_failed")
 			return
 		}
-		positions = localizePreset(r, ctx.Auth, positions,
-			func(position store.PositionRef) []string { return []string{"post." + position.Code} },
-			func(position *store.PositionRef, values map[string]string) {
-				if s, ok := values["post."+position.Code]; ok {
-					position.Name = s
-				}
-			})
 		positionNames := make([]string, 0, len(positions))
 		for _, position := range positions {
 			positionNames = append(positionNames, position.Name)
@@ -699,13 +680,6 @@ func menusHandler(ctx *app.Context) http.HandlerFunc {
 			fail(w, r, http.StatusInternalServerError, 50000, "errors.menu_load_failed")
 			return
 		}
-		menus = localizePreset(r, ctx.Auth, menus,
-			func(m store.Menu) []string { return []string{"menu." + m.Code} },
-			func(m *store.Menu, v map[string]string) {
-				if s, ok := v["menu."+m.Code]; ok {
-					m.Name = s
-				}
-			})
 		ok(w, r, buildRouteTree(menus))
 	}
 }

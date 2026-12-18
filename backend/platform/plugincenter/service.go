@@ -627,14 +627,13 @@ func permissionRoutes(bounds []kernel.Bound, builtin map[string]bool) []menuperm
 		}
 		codes = append(codes, bound.Route.AnyOf...)
 		routes = append(routes, menuperm.Route{
-			PluginID:   bound.PluginID,
-			Codes:      codes,
-			MenuCode:   bound.Route.MenuCode,
-			MenuName:   bound.Route.MenuName,
-			MenuNameEn: bound.Route.MenuNameEn,
-			Method:     bound.Route.Method,
-			Path:       bound.Route.Path,
-			Builtin:    builtin[bound.PluginID],
+			PluginID: bound.PluginID,
+			Codes:    codes,
+			MenuCode: bound.Route.MenuCode,
+			MenuName: bound.Route.MenuName,
+			Method:   bound.Route.Method,
+			Path:     bound.Route.Path,
+			Builtin:  builtin[bound.PluginID],
 		})
 	}
 	return routes
@@ -678,17 +677,16 @@ func menuNodes(pluginID string, menus []plugin.Menu) []menuperm.MenuNode {
 	nodes := make([]menuperm.MenuNode, 0, len(menus))
 	for _, menu := range menus {
 		nodes = append(nodes, menuperm.MenuNode{
-			Code:       menu.Code,
+			Code:      menu.Code,
 			ParentCode: menu.ParentCode,
-			Type:       menu.Type,
-			Name:       menu.Name,
-			NameEn:     menu.NameEn,
-			RoutePath:  menu.RoutePath,
-			Component:  menu.Component,
-			Redirect:   menu.Redirect,
-			Icon:       menu.Icon,
-			Sort:       menu.Sort,
-			PluginID:   pluginID,
+			Type:      menu.Type,
+			Name:      menu.Name,
+			RoutePath: menu.RoutePath,
+			Component: menu.Component,
+			Redirect:  menu.Redirect,
+			Icon:      menu.Icon,
+			Sort:      menu.Sort,
+			PluginID:  pluginID,
 		})
 	}
 	return nodes

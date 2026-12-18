@@ -603,7 +603,8 @@ function TenantConsole() {
               {
                 title: t("common.status"),
                 dataIndex: "enabled",
-                width: 100,
+                width: 120,
+                align: "center",
                 ellipsis: false,
                 render: (value: boolean, row: PlatformTenant) => {
                   const locked = isDefaultTenant(row);

@@ -16,7 +16,6 @@ const backendComponents = [
   '/system/menu/index',
   '/system/dict/index',
   '/system/config/index',
-  '/system/translation/index',
   '/system/notice/index',
   '/system/message/index',
   '/system/file/index',

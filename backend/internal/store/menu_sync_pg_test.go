@@ -91,16 +91,12 @@ func TestSyncPermissionMenusRevivesRetiredButtonsAgainstPostgres(t *testing.T) {
 		   menu_id BIGINT NOT NULL,
 		   PRIMARY KEY (role_id, menu_id)
 		 )`,
-		`CREATE TABLE sys_translation (
-		   code VARCHAR(191) NOT NULL,
-		   lang VARCHAR(16) NOT NULL,
-		   value TEXT NOT NULL,
-		   PRIMARY KEY (code, lang)
-		 )`,
-		// The seed-time upsert skips codes an operator deleted, which it reads
-		// from this table.
-		`CREATE TABLE sys_translation_hidden_code (
-		   code VARCHAR(191) PRIMARY KEY
+		`CREATE TABLE sys_plan_menu (
+		   plan_id BIGINT NOT NULL,
+		   menu_id BIGINT NOT NULL,
+		   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+		   created_by BIGINT NOT NULL DEFAULT 0,
+		   PRIMARY KEY (plan_id, menu_id)
 		 )`,
 		`INSERT INTO sys_menu (parent_id, type, name, code) VALUES (0, 'page', '用户管理', 'system_user')`,
 	} {
@@ -123,7 +119,6 @@ func TestSyncPermissionMenusRevivesRetiredButtonsAgainstPostgres(t *testing.T) {
 	button := menuperm.Button{
 		Code:     "system:user:create",
 		Name:     "新增用户",
-		NameEn:   "Create user",
 		Method:   "POST",
 		Path:     "/api/system/users",
 		ParentID: pageID,
@@ -208,6 +203,67 @@ func TestSyncPermissionMenusRevivesRetiredButtonsAgainstPostgres(t *testing.T) {
 	}
 	if keptEnabled {
 		t.Fatalf("live button enabled = %v after a re-sync, want false (the administrator's choice must survive)", keptEnabled)
+	}
+
+	// A code split out of a shared permission inherits the shared button's
+	// role and plan grants on first insert, so existing roles and plans keep
+	// the access the shared code implied.
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO sys_role_menu (tenant_id, role_id, menu_id) VALUES (7, 2, $1)`, firstID); err != nil {
+		t.Fatalf("seed role grant: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO sys_plan_menu (plan_id, menu_id) VALUES (1, $1)`, firstID); err != nil {
+		t.Fatalf("seed plan grant: %v", err)
+	}
+	split := menuperm.Button{
+		Code:      "system:user:detail",
+		Name:      "查看用户详情",
+		Method:    "GET",
+		Path:      "/api/system/users/:id",
+		ParentID:  pageID,
+		Sort:      2,
+		GrantFrom: button.Code,
+	}
+	if err := sync([]menuperm.Button{button, split}); err != nil {
+		t.Fatalf("split sync: %v", err)
+	}
+	var splitID uint64
+	if err := tx.QueryRowContext(ctx,
+		`SELECT id FROM sys_menu WHERE code = $1`, split.Code).Scan(&splitID); err != nil {
+		t.Fatalf("read split button: %v", err)
+	}
+	var roleGranted, planGranted int
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM sys_role_menu WHERE role_id = 2 AND menu_id = $1`, splitID).Scan(&roleGranted); err != nil {
+		t.Fatalf("count split role grant: %v", err)
+	}
+	if roleGranted != 1 {
+		t.Fatalf("split button inherited %d role grants, want 1", roleGranted)
+	}
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM sys_plan_menu WHERE plan_id = 1 AND menu_id = $1`, splitID).Scan(&planGranted); err != nil {
+		t.Fatalf("count split plan grant: %v", err)
+	}
+	if planGranted != 1 {
+		t.Fatalf("split button inherited %d plan grants, want 1", planGranted)
+	}
+
+	// Revoking an inherited grant and re-syncing must not re-grant it: the
+	// copy runs on INSERT only.
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM sys_role_menu WHERE role_id = 2 AND menu_id = $1`, splitID); err != nil {
+		t.Fatalf("revoke split grant: %v", err)
+	}
+	if err := sync([]menuperm.Button{button, split}); err != nil {
+		t.Fatalf("re-sync split: %v", err)
+	}
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM sys_role_menu WHERE role_id = 2 AND menu_id = $1`, splitID).Scan(&roleGranted); err != nil {
+		t.Fatalf("recount split role grant: %v", err)
+	}
+	if roleGranted != 0 {
+		t.Fatalf("revoked split grant came back after re-sync (count=%d)", roleGranted)
 	}
 
 	// A code a live page owns is never hijacked.

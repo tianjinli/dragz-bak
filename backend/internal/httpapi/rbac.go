@@ -61,18 +61,6 @@ func listRolesHandler(ctx *app.Context) http.HandlerFunc {
 			fail(w, r, http.StatusInternalServerError, 50000, "errors.role_list_failed")
 			return
 		}
-		items = localizePreset(r, ctx.Auth, items,
-			func(role store.Role) []string {
-				return []string{"role." + role.Code, "role." + role.Code + ".remark"}
-			},
-			func(role *store.Role, v map[string]string) {
-				if s, ok := v["role."+role.Code]; ok {
-					role.Name = s
-				}
-				if s, ok := v["role."+role.Code+".remark"]; ok {
-					role.Remark = s
-				}
-			})
 		ok(w, r, items)
 	}
 }
@@ -84,18 +72,9 @@ func createRoleHandler(ctx *app.Context) http.HandlerFunc {
 			return
 		}
 		input := roleInput(req)
-		save, err := preparePresetSave(ctx.Auth, r, rolePresetEdit(0, input))
-		if err != nil {
-			fail(w, r, http.StatusInternalServerError, 50000, "errors.translation_save_failed")
-			return
-		}
 		id, err := logic.NewRBACLogic(logicContext(ctx)).CreateRole(r.Context(), input)
 		if err != nil {
 			writeRBACError(w, r, err, "subjects.role")
-			return
-		}
-		if err := save.Apply(r.Context()); err != nil {
-			fail(w, r, http.StatusInternalServerError, 50000, "errors.translation_save_failed")
 			return
 		}
 		annotateAuditChange(r, "create", "role", strconv.FormatUint(id, 10), input.Name,
@@ -116,14 +95,6 @@ func updateRoleHandler(ctx *app.Context) http.HandlerFunc {
 			return
 		}
 		input := roleInput(req)
-		save, err := preparePresetSave(ctx.Auth, r, rolePresetEdit(id, input))
-		if err != nil {
-			fail(w, r, http.StatusInternalServerError, 50000, "errors.translation_save_failed")
-			return
-		}
-		// A save made in another language rewrites the translation, not the
-		// Chinese columns.
-		input.Name, input.Remark = save.SourceName(), save.SourceRemark()
 		if current, ok := findRoleByID(ctx, r, id); ok {
 			annotateAuditChange(r, "update", "role", strconv.FormatUint(id, 10), current.Name,
 				roleAuditFromRole(current), roleAuditFromInput(input))
@@ -132,20 +103,7 @@ func updateRoleHandler(ctx *app.Context) http.HandlerFunc {
 			writeRBACError(w, r, err, "subjects.role")
 			return
 		}
-		if err := save.Apply(r.Context()); err != nil {
-			fail(w, r, http.StatusInternalServerError, 50000, "errors.translation_save_failed")
-			return
-		}
 		ok(w, r, map[string]bool{"success": true})
-	}
-}
-
-// rolePresetEdit describes a role save's translatable texts: name and remark,
-// both keyed by the role code.
-func rolePresetEdit(id uint64, input store.SaveRoleInput) presetTextEdit {
-	return presetTextEdit{
-		Namespace: "role", Prefix: "role", ID: id,
-		Code: input.Code, Name: input.Name, Remark: input.Remark, HasRemark: true,
 	}
 }
 
@@ -303,24 +261,6 @@ func listMenuResourcesHandler(ctx *app.Context) http.HandlerFunc {
 			fail(w, r, http.StatusInternalServerError, 50000, "errors.menu_list_failed")
 			return
 		}
-		items = localizePreset(r, ctx.Auth, items,
-			func(m store.MenuResource) []string {
-				if m.Type == "button" {
-					return []string{"perm." + m.Code}
-				}
-				return []string{"menu." + m.Code}
-			},
-			func(m *store.MenuResource, v map[string]string) {
-				if m.Type == "button" {
-					if s, ok := v["perm."+m.Code]; ok {
-						m.Name = s
-					}
-					return
-				}
-				if s, ok := v["menu."+m.Code]; ok {
-					m.Name = s
-				}
-			})
 		ok(w, r, items)
 	}
 }
@@ -332,18 +272,9 @@ func createMenuHandler(ctx *app.Context) http.HandlerFunc {
 			return
 		}
 		input := menuInput(req)
-		save, err := preparePresetSave(ctx.Auth, r, menuPresetEdit(0, input))
-		if err != nil {
-			fail(w, r, http.StatusInternalServerError, 50000, "errors.translation_save_failed")
-			return
-		}
 		id, err := logic.NewRBACLogic(logicContext(ctx)).CreateMenu(r.Context(), input)
 		if err != nil {
 			writeRBACError(w, r, err, "subjects.menu")
-			return
-		}
-		if err := save.Apply(r.Context()); err != nil {
-			fail(w, r, http.StatusInternalServerError, 50000, "errors.translation_save_failed")
 			return
 		}
 		ok(w, r, map[string]uint64{"id": id})
@@ -362,12 +293,6 @@ func updateMenuHandler(ctx *app.Context) http.HandlerFunc {
 			return
 		}
 		input := menuInput(req)
-		save, err := preparePresetSave(ctx.Auth, r, menuPresetEdit(id, input))
-		if err != nil {
-			fail(w, r, http.StatusInternalServerError, 50000, "errors.translation_save_failed")
-			return
-		}
-		input.Name = save.SourceName()
 		if err := logic.NewRBACLogic(logicContext(ctx)).UpdateMenu(r.Context(), id, input); err != nil {
 			writeRBACError(w, r, err, "subjects.menu")
 			return
@@ -379,23 +304,7 @@ func updateMenuHandler(ctx *app.Context) http.HandlerFunc {
 			fail(w, r, http.StatusInternalServerError, 50000, "errors.internal")
 			return
 		}
-		if err := save.Apply(r.Context()); err != nil {
-			fail(w, r, http.StatusInternalServerError, 50000, "errors.translation_save_failed")
-			return
-		}
 		ok(w, r, map[string]bool{"success": true})
-	}
-}
-
-// menuPresetEdit describes a menu save. Permission buttons are sys_menu rows
-// like pages are, but they are translated under perm.<code>.
-func menuPresetEdit(id uint64, input store.SaveMenuInput) presetTextEdit {
-	prefix := "menu"
-	if input.Type == "button" {
-		prefix = "perm"
-	}
-	return presetTextEdit{
-		Namespace: "menu", Prefix: prefix, ID: id, Code: input.Code, Name: input.Name,
 	}
 }
 

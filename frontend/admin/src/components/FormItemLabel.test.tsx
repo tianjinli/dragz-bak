@@ -106,9 +106,9 @@ describe('ValidatedFormItem', () => {
   });
 
   it('keeps both antd store sync and the control onChange when the child has one', async () => {
-    // ResourceCrudPage wraps linked fields (e.g. the translation page's source
-    // column) in a control that carries its own onChange. That handler must not
-    // shadow Form.Item's store-writing handler: typing has to reach both.
+    // ResourceCrudPage wraps linked fields in a control that carries its own
+    // onChange. That handler must not shadow Form.Item's store-writing handler:
+    // typing has to reach both.
     const onLinkedChange = vi.fn();
     function LinkedFixture() {
       const [form] = Form.useForm();

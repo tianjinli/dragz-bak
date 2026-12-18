@@ -17,8 +17,7 @@ WHERE type = 'button' AND deleted_at IS NULL AND managed = TRUE;
 
 -- name: ListButtonRouteLabels :many
 -- Route labels for audit rows. A button row carries the guarded method/path
--- pattern; the caller resolves perm.<code> in sys_translation for the request
--- language and falls back to the stored Chinese name.
+-- pattern; the caller shows the stored name as the row's source label.
 SELECT code, name, method, path FROM sys_menu
 WHERE type = 'button' AND deleted_at IS NULL AND method <> '' AND path <> ''
 ORDER BY id;
@@ -77,6 +76,32 @@ WHERE code = $1 AND type = 'button' AND deleted_at IS NULL AND managed = TRUE;
 -- its users bypass Casbin, so re-granting on every boot cannot surprise anyone.
 INSERT INTO sys_role_menu (role_id, menu_id)
 SELECT 1, id FROM sys_menu WHERE type = 'button' AND deleted_at IS NULL
+ON CONFLICT DO NOTHING;
+
+-- name: CopyPermissionButtonRoleGrants :exec
+-- A permission code split out of a shared code inherits the shared button's
+-- role grants the first time it is created, so existing roles keep the access
+-- the shared code used to imply. Called only on INSERT, never on revive, so a
+-- later intentional revocation is not re-granted on the next boot.
+INSERT INTO sys_role_menu (tenant_id, role_id, menu_id)
+SELECT rm.tenant_id, rm.role_id, target.id
+FROM sys_role_menu rm
+JOIN sys_menu src ON src.id = rm.menu_id
+  AND src.type = 'button' AND src.code = sqlc.arg(src_code) AND src.deleted_at IS NULL
+JOIN sys_menu target ON target.type = 'button'
+  AND target.code = sqlc.arg(dst_code) AND target.deleted_at IS NULL
+ON CONFLICT DO NOTHING;
+
+-- name: CopyPermissionButtonPlanGrants :exec
+-- Plan bindings follow the same rule as role grants: a plan that bound the
+-- shared button must keep the split-out actions inside its menu bound.
+INSERT INTO sys_plan_menu (plan_id, menu_id, created_by)
+SELECT pm.plan_id, target.id, pm.created_by
+FROM sys_plan_menu pm
+JOIN sys_menu src ON src.id = pm.menu_id
+  AND src.type = 'button' AND src.code = sqlc.arg(src_code) AND src.deleted_at IS NULL
+JOIN sys_menu target ON target.type = 'button'
+  AND target.code = sqlc.arg(dst_code) AND target.deleted_at IS NULL
 ON CONFLICT DO NOTHING;
 
 -- name: GetMenuType :one

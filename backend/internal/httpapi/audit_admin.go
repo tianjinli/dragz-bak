@@ -278,28 +278,19 @@ func listLoginLogsHandler(ctx *app.Context) http.HandlerFunc {
 // operationLabelLoader is the store surface needed to label audit rows.
 // AuthRepository implements it; the interface keeps the mapping testable.
 type operationLabelLoader interface {
-	translationLoader
 	RouteLabels(ctx context.Context) ([]store.RouteLabel, error)
-}
-
-// permLabel is one permission code plus its display name (source text, then
-// overwritten by perm.<code> translations when the request language differs).
-type permLabel struct {
-	Code string
-	Name string
 }
 
 // localizeOperationLogRows resolves two kinds of display text for each audit
 // row:
 //
-//   - OperationContent from the recorded permission (perm.<permission>), kept
-//     for the detail drawer only;
-//   - ModuleLabel / ActionLabel from operation.module.* / operation.action.*,
-//     which are the primary list labels.
+//   - OperationContent from the recorded permission's route label (source text),
+//     kept for the detail drawer only;
+//   - ModuleLabel / ActionLabel from the auditlog built-in catalogue, which are
+//     the primary list labels.
 //
 // Historical rows are normalized at read time (coarse module, create_or_execute)
-// without rewriting the audit table. Missing translations fall back to the
-// other language and finally to the built-in catalogue label or raw code.
+// without rewriting the audit table. Unknown codes render as the raw code.
 func localizeOperationLogRows(r *http.Request, loader operationLabelLoader, items []store.OperationLog) []store.OperationLog {
 	if len(items) == 0 {
 		return items
@@ -315,101 +306,24 @@ func localizeOperationLogRows(r *http.Request, loader operationLabelLoader, item
 			}
 		}
 	}
-	seen := map[string]struct{}{}
-	labels := make([]permLabel, 0)
-	for _, item := range items {
-		code := strings.TrimSpace(item.Permission)
-		if code == "" {
-			continue
-		}
-		if _, ok := seen[code]; ok {
-			continue
-		}
-		seen[code] = struct{}{}
-		labels = append(labels, permLabel{Code: code, Name: sourceByCode[code]})
-	}
-	labels = localizePreset(r, loader, labels,
-		func(label permLabel) []string { return []string{"perm." + label.Code} },
-		func(label *permLabel, values map[string]string) {
-			if value, ok := values["perm."+label.Code]; ok {
-				label.Name = value
-			}
-		})
-	labelByCode := make(map[string]string, len(labels))
-	for _, label := range labels {
-		labelByCode[label.Code] = label.Name
-	}
 
 	lang := pkgi18n.Lang(r)
 	type normalizedCode struct{ module, action string }
 	codes := make([]normalizedCode, len(items))
-	keys := make([]string, 0, len(items)*2)
-	keySeen := map[string]struct{}{}
 	for i := range items {
 		module, action := auditlog.NormalizeStored(items[i].Module, items[i].Action, items[i].Permission)
 		codes[i] = normalizedCode{string(module), string(action)}
-		for _, key := range []string{auditlog.ModuleKey(codes[i].module), auditlog.ActionKey(codes[i].action)} {
-			if _, ok := keySeen[key]; ok || key == "" {
-				continue
-			}
-			keySeen[key] = struct{}{}
-			keys = append(keys, key)
-		}
 	}
-	values := lookupOperationLabels(r, loader, keys)
 
 	for i := range items {
 		code := strings.TrimSpace(items[i].Permission)
-		items[i].OperationContent = labelByCode[code]
+		items[i].OperationContent = sourceByCode[code]
 
 		module, action := codes[i].module, codes[i].action
-		moduleLabel := values[auditlog.ModuleKey(module)]
-		if moduleLabel == "" {
-			moduleLabel = auditlog.ModuleLabel(module, lang)
-		}
-		actionLabel := values[auditlog.ActionKey(action)]
-		if actionLabel == "" {
-			actionLabel = auditlog.ActionLabel(action, lang)
-		}
-		items[i].ModuleLabel = moduleLabel
-		items[i].ActionLabel = actionLabel
+		items[i].ModuleLabel = auditlog.ModuleLabel(module, lang)
+		items[i].ActionLabel = auditlog.ActionLabel(action, lang)
 	}
 	return items
-}
-
-// lookupOperationLabels resolves operation.* translation keys for the request
-// language, falling back to the source language for keys the current language
-// has not translated yet. Chinese is queried explicitly because operation.* has
-// no owning table and therefore stores its zh rows in sys_translation.
-func lookupOperationLabels(r *http.Request, loader translationLoader, keys []string) map[string]string {
-	values := map[string]string{}
-	if len(keys) == 0 {
-		return values
-	}
-	lang := pkgi18n.Lang(r)
-	if got, err := loader.TranslationsByKey(r.Context(), lang, keys); err == nil {
-		values = got
-	}
-	if lang == pkgi18n.SourceLanguage {
-		return values
-	}
-	missing := make([]string, 0)
-	for _, key := range keys {
-		if _, ok := values[key]; !ok {
-			missing = append(missing, key)
-		}
-	}
-	if len(missing) == 0 {
-		return values
-	}
-	if fallback, err := loader.TranslationsByKey(r.Context(), pkgi18n.SourceLanguage, missing); err == nil {
-		for key, value := range fallback {
-			if _, ok := values[key]; !ok {
-				values[key] = value
-			}
-		}
-	}
-	return values
 }
 
 // operationOption is one dropdown entry for the operation-log filters.
@@ -419,33 +333,23 @@ type operationOption struct {
 }
 
 // operationLogOptionsHandler serves the module/action filter catalog in the
-// request language. Codes are stable; only the labels are translated.
+// request language. Codes are stable; the labels come from the auditlog
+// built-in catalogue.
 func operationLogOptionsHandler(ctx *app.Context) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ok(w, r, map[string]any{
-			"modules": localizeOperationEntries(r, ctx.Auth, auditlog.Modules(),
-				auditlog.ModuleKey, auditlog.ModuleLabel),
-			"actions": localizeOperationEntries(r, ctx.Auth, auditlog.Actions(),
-				auditlog.ActionKey, auditlog.ActionLabel),
+			"modules": localizeOperationEntries(r, auditlog.Modules(), auditlog.ModuleLabel),
+			"actions": localizeOperationEntries(r, auditlog.Actions(), auditlog.ActionLabel),
 		})
 	}
 }
 
-func localizeOperationEntries(r *http.Request, loader translationLoader, entries []auditlog.Entry,
-	keyOf func(string) string, labelOf func(string, string) string) []operationOption {
+func localizeOperationEntries(r *http.Request, entries []auditlog.Entry,
+	labelOf func(string, string) string) []operationOption {
 	lang := pkgi18n.Lang(r)
-	keys := make([]string, 0, len(entries))
-	for _, entry := range entries {
-		keys = append(keys, keyOf(entry.Code))
-	}
-	values := lookupOperationLabels(r, loader, keys)
 	options := make([]operationOption, 0, len(entries))
 	for _, entry := range entries {
-		label := values[keyOf(entry.Code)]
-		if label == "" {
-			label = labelOf(entry.Code, lang)
-		}
-		options = append(options, operationOption{Value: entry.Code, Label: label})
+		options = append(options, operationOption{Value: entry.Code, Label: labelOf(entry.Code, lang)})
 	}
 	return options
 }

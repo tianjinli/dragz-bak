@@ -42,6 +42,10 @@ export interface ResourceOptions {
    * table declares one manage code for all three verbs.
    */
   manage?: boolean;
+  /** Explicit permission codes; override the derived `${code}:create/update/delete`. */
+  createCode?: string;
+  updateCode?: string;
+  deleteCode?: string;
   paged?: boolean;
   rowActions?: RowAction[];
   searchMode?: "auto" | "local" | "local-submit" | "none" | "submit";
@@ -91,9 +95,12 @@ export function resource(config: () => ResourceConfig) {
       options,
       title,
     } = useMemo(config, [config, i18n.language]);
-    const createCode = options?.manage ? `${code}:manage` : `${code}:create`;
-    const updateCode = options?.manage ? `${code}:manage` : `${code}:update`;
-    const deleteCode = options?.manage ? `${code}:manage` : `${code}:delete`;
+    const createCode =
+      options?.createCode ?? (options?.manage ? `${code}:manage` : `${code}:create`);
+    const updateCode =
+      options?.updateCode ?? (options?.manage ? `${code}:manage` : `${code}:update`);
+    const deleteCode =
+      options?.deleteCode ?? (options?.manage ? `${code}:manage` : `${code}:delete`);
     return (
       <ResourceCrudPage
         cascadeEnabled={options?.cascadeEnabled}

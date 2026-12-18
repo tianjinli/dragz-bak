@@ -81,7 +81,6 @@ func (Plugin) Meta() plugin.Meta {
 | `AuditPermission` | 覆盖审计行里记录的权限码 |
 | `MenuCode` | 权限按钮挂载的页面码；留空则由权限码推导 |
 | `MenuName` | 覆盖自动生成的中文按钮名 |
-| `MenuNameEn` | 覆盖自动生成的英文按钮名，同步时写入 `sys_translation` 的 `perm.<code>`；写了 `MenuName` 就应一并写它 |
 
 ## 4. 注册
 
@@ -180,7 +179,6 @@ Menus: []plugin.Menu{
     {
         Code:      "example_page",     // sys_menu.code，全局唯一
         Name:      "示例插件",          // 中文名，首次插入时写入
-        NameEn:    "Example Plugin",   // 首次插入时写入 sys_translation
         RoutePath: "/example",
         Component: "/example/index",
         Icon:      "lucide:puzzle",
@@ -194,7 +192,7 @@ Menus: []plugin.Menu{
 
 1. **不要写 `sys_menu.id`。** id 由序列分配，插件既不用预留号段，也不会和别的插件撞号。`plugin_id` 由平台按 `Meta.ID` 自动填。
 2. **`Code` 是唯一键**，和核心菜单共用同一个命名空间。撞了会在启动或启用时**直接报错**（`ErrMenuCodeTaken`），而不是像 `ON CONFLICT DO NOTHING` 那样静默跳过、留下一个"启用成功但没菜单"的插件。
-3. **结构字段每次同步，展示字段只写一次。** 父级、类型、路由、图标随声明更新；`Name` / `NameEn` / `Sort` 只在首次插入时写入，管理员改过之后不会被回写。
+3. **结构字段每次同步，展示字段只写一次。** 父级、类型、路由、图标随声明更新；`Name` / `Sort` 只在首次插入时写入，管理员改过之后不会被回写。菜单与按钮的英文文案在前端语言包里，key 为 `menu.<code>` / `perm.<code>`，不落库。
 4. **声明就是全部真相。** 从 `Menus` 里删掉一个 `Code`，下次启用时那一行会被软删（侧边栏消失），但 `sys_role_menu` 的授权保留；再加回来时复活的是同一行，id 和授权都不变。后台手工建的菜单 `plugin_id` 恒为空，不在任何插件的回收范围里，不会被误删。
 
 `ParentCode` 可以指向核心菜单或另一个插件的菜单，所以插件也能挂进核心目录树。指向不存在的 code 会报 `ErrMenuParentMissing`——拼错不会悄悄变成顶级菜单。
@@ -222,7 +220,6 @@ Menus: []plugin.Menu{
     Permission: "example:ping",
     MenuCode:   "example_page",   // 推导不出来时必须显式写
     MenuName:   "连通性检查",
-    MenuNameEn: "Connectivity Check", // 中文覆盖推不出英文，必须一并声明
     Handler:    pingHandler,
 }
 ```

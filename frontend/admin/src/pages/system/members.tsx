@@ -630,7 +630,8 @@ export function MemberPage() {
               {
                 title: t('common.status'),
                 dataIndex: 'enabled',
-                width: 100,
+                width: 120,
+                align: 'center',
                 render: (value: boolean, row: Member) => (
                   <Switch
                     checked={isEnabled(value)}

@@ -9,7 +9,6 @@ func TestPlatformConsoleIsGuarded(t *testing.T) {
 	guarded := []string{
 		"/api/system/menus",
 		"/api/system/menus/:id",
-		"/api/system/translations",
 		"/api/system/configs",
 		"/api/system/configs/:key",
 		"/api/system/auth-providers",

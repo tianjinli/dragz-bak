@@ -17,7 +17,6 @@ type MenuNode struct {
 	// Type is normalised to "page" or "directory" by NormalizeType.
 	Type      string
 	Name      string
-	NameEn    string
 	RoutePath string
 	Component string
 	Redirect  string

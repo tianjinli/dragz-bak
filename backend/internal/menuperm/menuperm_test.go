@@ -62,43 +62,6 @@ func TestNamePrefersRouteOverride(t *testing.T) {
 	}
 }
 
-// An overridden Chinese label cannot derive an English one; without
-// MenuNameEn the sync stores nothing rather than filing Chinese as English.
-func TestNameEnFallsBackToChineseOverride(t *testing.T) {
-	route := menuperm.Route{MenuName: "连通性检查"}
-	if got := menuperm.NameEn(route, "example:ping"); got != "连通性检查" {
-		t.Fatalf("got %q", got)
-	}
-	route.MenuNameEn = "Connectivity Check"
-	if got := menuperm.NameEn(route, "example:ping"); got != "Connectivity Check" {
-		t.Fatalf("got %q", got)
-	}
-}
-
-func TestNameEn(t *testing.T) {
-	cases := map[string]string{
-		"system:user:create":          "Create User",
-		"system:user:query":           "Query User",
-		"system:user:reset-password":  "Reset User password",
-		"system:dict:item:create":     "Create Dictionary Item",
-		"system:session:manage":       "Session Management",
-		"system:role:grant":           "Grant Role",
-		"system:file:upload":          "Upload File",
-		"system:config:auth-provider": "Third-party Login",
-		"system:config:storage":       "Storage Config",
-		"system:config:mail":          "Mail Config",
-		"system:plugin:query":         "Query Plugin",
-		// Unknown segments fall back to the raw code, same as Name.
-		"unknown:thing:create": "unknown:thing:create",
-		"example:ping":         "example:ping",
-	}
-	for code, want := range cases {
-		if got := menuperm.NameEn(menuperm.Route{}, code); got != want {
-			t.Errorf("%s: got %q want %q", code, got, want)
-		}
-	}
-}
-
 func TestBuildDeduplicatesCodesAndAssignsSort(t *testing.T) {
 	menuIDs := map[string]uint64{"system_user": 11}
 	routes := []menuperm.Route{

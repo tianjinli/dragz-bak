@@ -14,7 +14,6 @@ import (
 	"dragz-admin/backend/internal/app"
 	"dragz-admin/backend/internal/httpapi/logic"
 	apierrors "dragz-admin/backend/internal/pkg/errors"
-	pkgi18n "dragz-admin/backend/internal/pkg/i18n"
 	"dragz-admin/backend/internal/store"
 	"dragz-admin/backend/internal/validation"
 )
@@ -40,75 +39,6 @@ type saveUserRequest struct {
 type resetPasswordRequest struct {
 	Password           string `json:"password"`
 	MustChangePassword bool   `json:"mustChangePassword"`
-}
-
-// localizeUserRows renders the department, role and position names of user rows
-// in the request language. Those three are preset data — the translation page
-// already holds their English — but the list query aggregates them into single
-// strings, so the codes travel alongside and are what the lookups are keyed by.
-//
-// Everything else on a user row (username, display name, email, mobile) is the
-// administrator's own data: it is stored exactly as typed and is never
-// translated, because a translated account name would not match anything the
-// operator searches for.
-func localizeUserRows(r *http.Request, loader translationLoader, items []store.UserListItem) []store.UserListItem {
-	lang := pkgi18n.Lang(r)
-	if lang == pkgi18n.SourceLanguage || len(items) == 0 {
-		return items
-	}
-	seen := make(map[string]bool, len(items)*3)
-	keys := make([]string, 0, len(items)*3)
-	add := func(key string) {
-		if key != "" && !seen[key] {
-			seen[key] = true
-			keys = append(keys, key)
-		}
-	}
-	for _, item := range items {
-		if item.DepartmentCode != "" {
-			add("dept." + item.DepartmentCode)
-		}
-		for _, ref := range item.Roles {
-			add("role." + ref.Code)
-		}
-		for _, ref := range item.Positions {
-			add("post." + ref.Code)
-		}
-	}
-	if len(keys) == 0 {
-		return items
-	}
-	values, err := loader.TranslationsByKey(r.Context(), lang, keys)
-	if err != nil || len(values) == 0 {
-		return items
-	}
-	for i := range items {
-		if s, ok := values["dept."+items[i].DepartmentCode]; ok {
-			items[i].DepartmentName = s
-		}
-		items[i].RoleNames = joinLocalizedNames(values, "role.", items[i].Roles, items[i].RoleNames)
-		items[i].PositionNames = joinLocalizedNames(values, "post.", items[i].Positions, items[i].PositionNames)
-	}
-	return items
-}
-
-// joinLocalizedNames rebuilds the comma-separated label the list query
-// aggregates, swapping in the translated name where one exists and keeping the
-// source text where it does not. Without refs (an old row, or a parse failure)
-// the aggregated text is returned untouched rather than blanked.
-func joinLocalizedNames(values map[string]string, prefix string, refs []store.NamedRef, fallback string) string {
-	if len(refs) == 0 {
-		return fallback
-	}
-	names := make([]string, len(refs))
-	for i, ref := range refs {
-		if s, ok := values[prefix+ref.Code]; ok {
-			names[i] = s
-			continue
-		}
-		names[i] = ref.Name
-	}
-	return strings.Join(names, ", ")
 }
 
 func listUsersHandler(ctx *app.Context) http.HandlerFunc {
@@ -158,7 +88,6 @@ func listUsersHandler(ctx *app.Context) http.HandlerFunc {
 			fail(w, r, http.StatusInternalServerError, 50000, "errors.user_list_failed")
 			return
 		}
-		items = localizeUserRows(r, ctx.Auth, items)
 		ok(w, r, map[string]any{"items": items, "total": total, "page": page, "pageSize": pageSize})
 	}
 }
@@ -182,9 +111,7 @@ func getUserHandler(ctx *app.Context) http.HandlerFunc {
 			fail(w, r, http.StatusInternalServerError, 50000, "errors.user_detail_failed")
 			return
 		}
-		// One row, same preset-name lookup as the list.
-		detail.UserListItem = localizeUserRows(
-			r, ctx.Auth, []store.UserListItem{detail.UserListItem})[0]
+		// One row, same fields as the list.
 		ok(w, r, detail)
 	}
 }

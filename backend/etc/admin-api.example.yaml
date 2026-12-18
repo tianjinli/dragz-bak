@@ -66,17 +66,6 @@ Bootstrap:
 Security:
   ConfigMasterKey: REPLACE_WITH_BASE64_ENCODED_32_BYTE_KEY
 
-# Free machine translation behind the translation management page. Both
-# providers need no key; they are tried in order until one answers, so list the
-# one reachable from your network first. Omitting this whole section keeps the
-# defaults (mymemory, then google, 8s per attempt); "google" is unreachable from
-# mainland China, "mymemory" has a small daily quota per IP.
-# Translate:
-#   Providers:
-#     - mymemory
-#     - google
-#   TimeoutMs: 8000
-
 # Prometheus scrape endpoint at GET /api/metrics. Off by default: it publishes
 # traffic shape (route templates, status codes, latency) and should be a
 # deliberate choice. Leave it off for a public deployment and read the endpoint

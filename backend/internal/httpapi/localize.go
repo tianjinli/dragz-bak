@@ -1,72 +1,12 @@
 package httpapi
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 
 	"dragz-admin/backend/internal/pkg/ctxkey"
 	pkgi18n "dragz-admin/backend/internal/pkg/i18n"
-	"dragz-admin/backend/internal/store"
 )
-
-// translationLoader is the store surface the preset-data translator needs.
-// AuthRepository implements it; the interface keeps the helper testable.
-type translationLoader interface {
-	TranslationsByKey(ctx context.Context, lang string, keys []string) (map[string]string, error)
-}
-
-// localizePreset rewrites preset rows' display fields from sys_translation in
-// the request language. Chinese is the default language stored inline in the
-// owning tables, so it short-circuits to a no-op; missing translations fall
-// back to the stored text by simply not being applied.
-//
-// keysOf returns every code an item may have (e.g. a role contributes
-// both "role.<code>" and "role.<code>.remark"); apply writes the looked-up
-// values back onto the item.
-func localizePreset[T any](r *http.Request, loader translationLoader, items []T, keysOf func(T) []string, apply func(item *T, values map[string]string)) []T {
-	lang := pkgi18n.Lang(r)
-	if lang == pkgi18n.SourceLanguage || len(items) == 0 {
-		return items
-	}
-	seen := make(map[string]bool, len(items))
-	keys := make([]string, 0, len(items))
-	for i := range items {
-		for _, k := range keysOf(items[i]) {
-			if k != "" && !seen[k] {
-				seen[k] = true
-				keys = append(keys, k)
-			}
-		}
-	}
-	if len(keys) == 0 {
-		return items
-	}
-	values, err := loader.TranslationsByKey(r.Context(), lang, keys)
-	if err != nil || len(values) == 0 {
-		return items
-	}
-	for i := range items {
-		apply(&items[i], values)
-	}
-	return items
-}
-
-// localizeRef renders one preset reference (a department, a role, ...) in the
-// request language, keyed by prefix+code. An empty ref — a user with no
-// department — passes through untouched.
-func localizeRef(r *http.Request, loader translationLoader, prefix string, ref store.NamedRef) store.NamedRef {
-	if ref.Code == "" {
-		return ref
-	}
-	return localizePreset(r, loader, []store.NamedRef{ref},
-		func(item store.NamedRef) []string { return []string{prefix + item.Code} },
-		func(item *store.NamedRef, values map[string]string) {
-			if s, ok := values[prefix+item.Code]; ok {
-				item.Name = s
-			}
-		})[0]
-}
 
 // localizeText renders one stored preset text in the request language.
 // Preset rows (seeded menus, roles, departments, configs, jobs, storage)

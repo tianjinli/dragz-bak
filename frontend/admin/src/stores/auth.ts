@@ -1,6 +1,9 @@
 import { create } from 'zustand';
 import { getAccessCodesApi, getMenusApi, getUserInfoApi, loginApi, logoutApi, refreshTokenApi, switchTenantApi, type LoginInput } from '@/api/auth';
+import i18n from '@/i18n';
+import type { MenuRoute } from '@/types';
 import { acquireAccessToken, postAuthMessage } from '@/utils/auth-sync';
+import { menuLabel } from '@/utils/preset-labels';
 import { workspaceHomePath } from '@/utils/workspace';
 import { useAccessStore } from './access';
 import { useLockScreenStore } from './lock-screen';
@@ -11,6 +14,31 @@ export const LOGOUT_REDIRECT_FLAG = 'admin:intentional-logout';
 
 let loadAccessPromise: Promise<void> | null = null;
 let bootstrapPromise: Promise<boolean> | null = null;
+
+/**
+ * Overlay the sidebar / tab titles with the locale pack's `menu.<code>` label,
+ * keeping the backend's stored Chinese name as the fallback. The backend no
+ * longer localizes: the route name carries sys_menu.code, so the shell
+ * resolves the request language here, in one place.
+ */
+function localizeMenuTitles(menus: MenuRoute[]): MenuRoute[] {
+  return menus.map((menu) => ({
+    ...menu,
+    meta: menu.meta
+      ? { ...menu.meta, title: menuLabel(menu.name, menu.meta.title ?? '') }
+      : menu.meta,
+    children: menu.children ? localizeMenuTitles(menu.children) : menu.children,
+  }));
+}
+
+// Menu titles are resolved client-side now, so a language switch re-labels the
+// already-loaded tree immediately — no re-login or reload needed.
+i18n.on('languageChanged', () => {
+  const access = useAccessStore.getState();
+  if (access.menus.length > 0) {
+    access.setMenus(localizeMenuTitles(access.menus));
+  }
+});
 
 interface AuthStore {
   loading: boolean;
@@ -31,7 +59,7 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
         access.setUserInfo(userInfo);
         access.setTenantId(userInfo.tenantId ?? null);
         access.setAccessCodes(accessCodes);
-        access.setMenus(menus);
+        access.setMenus(localizeMenuTitles(menus));
         access.setChecked(true);
       })
       .finally(() => {

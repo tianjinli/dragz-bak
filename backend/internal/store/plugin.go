@@ -84,12 +84,6 @@ var bootstrapStatements = []string{
 	// database must be renamed before they run.
 	sqlQuery("NewPluginRepositoryExecSysJobLog"),
 
-	// Migrations 043/044: drop the source hash and name the record by `code`.
-	// Placed first because the cleanup/seed statements below already address
-	// the final column; an older database would otherwise fail on `code`.
-	sqlQuery("NewPluginRepositoryAlterSysTranslation"),
-	sqlQuery("NewPluginRepositoryExecColumns"),
-
 	// Column rename from migrations/026_rename_description_to_remark.sql, repeated
 	// here and placed first because bootstrap runs on every start while migrations
 	// only run against an empty volume: an existing database would otherwise still
@@ -274,34 +268,6 @@ var bootstrapStatements = []string{
 	// Daily: job attempt logs older than 30 days. sys_scheduled_job_log has one row per
 	// attempt and no other retention path, so without this job it grows forever.
 	sqlQuery("NewPluginRepositoryInsertSysScheduledJob6"),
-	// The translation page reads every preset text through these two views.
-	// They live in migrations/001_system_init.sql, which the Postgres image only
-	// runs against an empty data directory — a database initialised before the
-	// views were added never gets them, and the page answers 500 with
-	// `relation "v_preset_entity" does not exist`. Recreating them on every boot
-	// is what makes the page work on an already-initialised database.
-	//
-	// Keep these definitions identical to schema/tables.sql: sqlc type-checks the
-	// queries against that file, so a drift here only shows up at runtime.
-	// Translation management offers menu permissions, built-in dictionary
-	// items and operation labels (not dict types, roles, jobs, …). Runtime
-	// lookups of other namespaces still read sys_translation by code.
-	//
-	// Older databases created this view with entity_key as its first column;
-	// CREATE OR REPLACE VIEW cannot rename a column, so drop it first when the
-	// shape is stale. Without this guard every restart dies with 42P16.
-	sqlQuery("NewPluginRepositoryExecColumns10"),
-	sqlQuery("NewPluginRepositoryCreateVPresetEntity"),
-	// 047 added security_invoker only so the platform identity could read the
-	// RLS-protected dictionary tables. Both joined tables are global now, and
-	// CREATE OR REPLACE VIEW keeps the old reloption, so reset it explicitly.
-	sqlQuery("NewPluginRepositoryAlterVPresetEntity"),
-	// Older databases created v_preset_source_row with source/remark as text
-	// (earlier definitions cast one branch to text); the current definition
-	// resolves source to varchar(128) from the name columns. CREATE OR REPLACE
-	// VIEW cannot change a column type — 42P16 — so drop the stale shape first.
-	sqlQuery("NewPluginRepositoryExecColumns11"),
-	sqlQuery("NewPluginRepositoryCreateVPresetSourceRow"),
 	// Multi-tenant schema (migrations/013_multitenant.sql).
 	// FORCE ROW LEVEL SECURITY applies to the table owner, so Bootstrap must
 	// SET app.rls_bypass=on before these statements run.
@@ -529,7 +495,6 @@ var bootstrapStatements = []string{
 	sqlQuery("NewPluginRepositoryDropSysInvoice"),
 	sqlQuery("NewPluginRepositoryDropSysTenantEntitlement"),
 	sqlQuery("NewPluginRepositoryUpdateSysMenu"),
-	sqlQuery("NewPluginRepositoryDeleteSysTranslation"),
 
 	// The seat quota is the one limit that predates usage metering, so its
 	// used_value can disagree with the real member count. Align it once.
@@ -583,7 +548,6 @@ var bootstrapStatements = []string{
 	// The merged 系统管理 directory lands on its first page: 成员管理 (sort 21)
 	// now sits ahead of 部门管理 (22).
 	sqlQuery("NewPluginRepositoryUpdateSysMenu6"),
-	sqlQuery("NewPluginRepositoryInsertSysTranslation"),
 
 	// ---- schema hardening (migrations/022_schema_hardening.sql) ----------
 	// 016's tenant-composite FKs lived only in its own file. Historical files are
@@ -652,31 +616,6 @@ var bootstrapStatements = []string{
 	sqlQuery("NewPluginRepositoryAlterSysTenantInvite6"),
 	sqlQuery("NewPluginRepositoryAlterSysTenantInvite7"),
 
-	// ---- global translations ---------------------------------------------
-	// Translations are shared by the whole installation. Earlier builds stored
-	// a tenant_id with platform defaults and per-tenant overrides; on an old
-	// database this collapses those rows (the highest tenant used to win),
-	// drops the column and removes the row-level policies. Fresh installs from
-	// schema/tables.sql have no tenant_id and skip the whole block.
-	sqlQuery("NewPluginRepositoryExecColumns13"),
-
-	// Migration 045: a deleted code stays hidden from the translation page
-	// until a translation is saved again. The preset entity itself is never
-	// touched. Global table: no tenant_id and no RLS.
-	sqlQuery("NewPluginRepositoryCreateSysTranslationHiddenCode"),
-
-	// A tombstone only records "this translation was deleted": the delete
-	// removes every row of the code in the same transaction, so a tombstone
-	// that still has a translation is stale — the row came back through an
-	// import, a seed or a direct write. Data wins, otherwise the page hides a
-	// translation nobody can reach (a dictionary item whose Chinese is still
-	// there but whose row vanished from the list).
-	sqlQuery("NewPluginRepositoryDeleteSysTranslationHiddenCode"),
-
-	// ---- persistent machine-translation cache (migrations/041) ----
-	sqlQuery("NewPluginRepositoryCreateSysTranslateCache"),
-	sqlQuery("NewPluginRepositoryCreateIdxTranslateCacheExpires"),
-
 	// ---- actor audit columns (migrations/023_actor_audit_columns.sql) ----
 	// created_by/updated_by for tables a person maintains. 0 = no user
 	// context (bootstrap, seed, plugin migration, scheduled job). No FK: 0 is
@@ -707,8 +646,6 @@ var bootstrapStatements = []string{
 	sqlQuery("NewPluginRepositoryCreateIdxUserAvatarFile"),
 	sqlQuery("NewPluginRepositoryAlterSysScheduledJob"),
 	sqlQuery("NewPluginRepositoryAlterSysScheduledJob2"),
-	sqlQuery("NewPluginRepositoryAlterSysTranslation2"),
-	sqlQuery("NewPluginRepositoryAlterSysTranslation3"),
 	// Editor only: menu rows are mostly written by the route sync, and quota
 	// counters by the request path, so there is no meaningful creator.
 	sqlQuery("NewPluginRepositoryAlterSysMenu12"),
@@ -777,7 +714,6 @@ var retiredModuleStatements = []string{
 	// and quota tables stay because plans/lifecycle still use them.
 	sqlQuery("NewPluginRepositoryDeleteSysRoleMenu3"),
 	sqlQuery("NewPluginRepositoryDeleteSysMenu3"),
-	sqlQuery("NewPluginRepositoryDeleteSysTranslation2"),
 	// 外部通知通道 (removed 2026-11-27). The plugin, its page and its generated
 	// permission buttons are gone; the three notify_* tables are dropped above.
 	sqlQuery("NewPluginRepositoryDeleteSysRoleMenu4"),
@@ -790,14 +726,12 @@ var retiredModuleStatements = []string{
 	// route sync, so no explicit button cleanup is needed here.
 	sqlQuery("NewPluginRepositoryDeleteSysRoleMenu5"),
 	sqlQuery("NewPluginRepositoryDeleteSysMenu5"),
-	sqlQuery("NewPluginRepositoryDeleteSysTranslation3"),
 	// 平台人员 (removed 2026-12-03). The platform console is gated by the super
 	// administrator flag alone now, so the staff directory, the membership flag
 	// and the page are gone. The drops live here, not only in the migration,
 	// because migrations never run against an existing data directory.
 	sqlQuery("NewPluginRepositoryDeleteSysRoleMenu6"),
 	sqlQuery("NewPluginRepositoryDeleteSysMenu6"),
-	sqlQuery("NewPluginRepositoryDeleteSysTranslation4"),
 	sqlQuery("NewPluginRepositoryDropSysPlatformOperator"),
 	sqlQuery("NewPluginRepositoryAlterSysTenantMember10"),
 	// 个人设置 (removed 2026-12-03). Profile, password and inbox are opened from
@@ -806,7 +740,6 @@ var retiredModuleStatements = []string{
 	sqlQuery("NewPluginRepositoryWithSysMenu"),
 	sqlQuery("NewPluginRepositoryWithSysMenu2"),
 	sqlQuery("NewPluginRepositoryWithSysMenu3"),
-	sqlQuery("NewPluginRepositoryDeleteSysTranslation5"),
 	// 参数化邮件配置 (removed 2026-12-16). SMTP account fields now live in
 	// sys_mail_config; bootstrap still seeds mail.smtp.* rows on every boot.
 	sqlQuery("DeleteRetiredMailSmtpConfigs"),
@@ -831,22 +764,14 @@ var seedStatements = []string{
 	sqlQuery("NewPluginRepositoryUpdateSysMenu11"),
 	sqlQuery("NewPluginRepositoryInsertSysMenu9"),
 	sqlQuery("NewPluginRepositoryUpdateSysMenu12"),
-	sqlQuery("NewPluginRepositoryUpdateSysTranslation"),
-	sqlQuery("NewPluginRepositoryUpdateSysTranslation2"),
-	sqlQuery("NewPluginRepositoryUpdateSysTranslation3"),
-	sqlQuery("NewPluginRepositoryUpdateSysTranslation4"),
-	sqlQuery("NewPluginRepositoryUpdateSysTranslation5"),
-	sqlQuery("NewPluginRepositoryInsertSysTranslation2"),
 	// Re-parent and re-path pages under 系统管理 / 运维审计.
 	// 文件管理 belongs to 系统管理 (2026-12-03): it is tenant content, not an
 	// operator tool, so it sits next to 通知公告 and 参数配置.
 	sqlQuery("NewPluginRepositoryUpdateSysMenu13"),
-	sqlQuery("NewPluginRepositoryUpdateSysTranslation6"),
 	sqlQuery("NewPluginRepositoryUpdateSysMenu14"),
 	// Platform console pages (2026-12-04). These are ordinary Permission
 	// routes, so re-parenting alone would give tenants a half-empty 平台管理
 	// folder; the plan/role grants are removed below and in migration 069.
-	sqlQuery("NewPluginRepositoryUpdateSysMenu15"),
 	sqlQuery("NewPluginRepositoryUpdateSysMenu16"),
 	sqlQuery("NewPluginRepositoryUpdateSysMenu17"),
 	sqlQuery("NewPluginRepositoryUpdateSysMenu18"),
@@ -879,7 +804,6 @@ var seedStatements = []string{
 	// Drop retired top-level directories and pages after children have moved.
 	sqlQuery("NewPluginRepositoryDeleteSysRoleMenu8"),
 	sqlQuery("NewPluginRepositoryDeleteSysMenu7"),
-	sqlQuery("NewPluginRepositoryDeleteSysTranslation6"),
 	// 成员管理 is re-parented once, in the membership seed above. 组织权限 was
 	// retired in 069; do not reintroduce a competing UPDATE here — one menu,
 	// one owner.
@@ -896,10 +820,6 @@ var seedStatements = []string{
 	// code (`unknown`) so the code→gender mapping stays stable, only fix the
 	// presentation label. Operators who edited it deliberately are left alone.
 	sqlQuery("NewPluginRepositoryUpdateSysDictItem2"),
-	sqlQuery("NewPluginRepositoryInsertSysTranslation3"),
-	// Existing databases keep the old "Unknown" English value; bring it in line
-	// with the Chinese label fix without touching operator customisations.
-	sqlQuery("NewPluginRepositoryUpdateSysTranslation7"),
 	// ---------------------------------------------------------------------
 	// 055_plan_menus_subscription_constraints
 	// ---------------------------------------------------------------------
@@ -907,6 +827,7 @@ var seedStatements = []string{
 	// the tenant's upper bound, read on every request so a catalogue edit takes
 	// effect for existing tenants without a manual upgrade.
 	sqlQuery("NewPluginRepositoryCreateSysPlanMenu"),
+	sqlQuery("NewPluginRepositoryAlterSysPlanMenu"),
 	sqlQuery("NewPluginRepositoryExecPgConstraint"),
 	sqlQuery("NewPluginRepositoryCreateIdxPlanMenuMenu"),
 	// The free plan keeps the pages the tenant_admin role had hard coded, so no
@@ -954,6 +875,12 @@ var seedStatements = []string{
 	// (2026-12-17, migrations/103); its old page-row seed statements were
 	// removed so the retired-module cleanup above is not undone on every boot.
 	sqlQuery("NewPluginRepositoryInsertSysMailTemplate"),
+
+	// Config management tabs as hidden pages (2026-12-17, migrations/104).
+	// Keeps each tab's permission buttons grouped under its own page in the
+	// menu / grant tree without adding anything to the sidebar.
+	sqlQuery("NewPluginRepositoryInsertSysMenuConfigTabs"),
+	sqlQuery("NewPluginRepositoryUpdateSysMenuConfigTabButtons"),
 
 	// migrations/001_system_init.sql seeds rows with EXPLICIT ids, which leaves
 	// the owning sequence at its initial value. The first row created through
@@ -1250,9 +1177,7 @@ func (r *PluginRepository) SetPluginEnabled(ctx context.Context, pluginID string
 //
 // Everything runs in one transaction, so a failure leaves the plugin exactly as
 // it was. Order matters only for foreign keys: grants before menus, and the
-// tables before the catalog row that names them. Translation rows are keyed by
-// 'menu.<code>' / 'perm.<code>' rather than by menu id, so they are cleaned
-// while the plugin's sys_menu rows are still readable.
+// tables before the catalog row that names them.
 //
 // Table names are interpolated (SQL cannot bind identifiers), so they are
 // validated against a strict identifier pattern first. A plugin that declares
@@ -1288,8 +1213,6 @@ func (r *PluginRepository) UninstallPlugin(ctx context.Context, pluginID string,
 		args []any
 	}{
 		{sqlQuery("UninstallPluginDeleteSysPluginMigration"), []any{pluginID}},
-		{sqlQuery("UninstallPluginDeleteSysTranslation"), []any{pluginID}},
-		{sqlQuery("UninstallPluginDeleteSysTranslationHiddenCode"), []any{pluginID}},
 		{sqlQuery("UninstallPluginDeleteSysRoleMenu"), []any{pluginID}},
 		{sqlQuery("UninstallPluginDeleteSysMenu"), []any{pluginID}},
 		{sqlQuery("UninstallPluginDeleteSysPlugin"), []any{pluginID}},

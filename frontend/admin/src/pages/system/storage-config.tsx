@@ -46,9 +46,9 @@ export function StorageConfigPage({
     <ResourceCrudPage
       title={t("system.settings.storage.title")}
       endpoint="/system/storage-configs"
-      createCode="system:config:storage"
-      updateCode="system:config:storage"
-      deleteCode="system:config:storage"
+      createCode="system:config:storage:create"
+      updateCode="system:config:storage:update"
+      deleteCode="system:config:storage:delete"
       headerTabs={headerTabs}
       paged={false}
       searchMode="none"

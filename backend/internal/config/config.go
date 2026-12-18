@@ -20,7 +20,6 @@ type Config struct {
 	Bootstrap BootstrapConf
 	Security  SecurityConf
 	Asynq     AsynqConf
-	Translate TranslateConf
 	// TenantHost maps the request Host onto a tenant. Empty BaseDomain means
 	// only verified custom domains resolve; slug subdomains stay off.
 	TenantHost TenantHostConf `json:",optional"`
@@ -46,20 +45,6 @@ type MetricsConf struct {
 type TenantHostConf struct {
 	BaseDomain    string   `json:",optional"`
 	PlatformHosts []string `json:",optional"`
-}
-
-// TranslateConf configures the free machine-translation backends behind the
-// translation management page. Providers are tried in order until one answers;
-// an empty list falls back to mymemory then google. TimeoutMs bounds a single
-// provider attempt, so the worst case for one request is TimeoutMs × providers.
-//
-// No endpoint needs a key, which is the point: a fresh install translates its
-// first menu name without any setup. The trade-off is best-effort quality and a
-// daily quota per IP, so every failure surfaces to the operator as "type the
-// translation yourself" rather than a wrong column.
-type TranslateConf struct {
-	Providers []string `json:",optional"`
-	TimeoutMs int      `json:",default=8000"`
 }
 
 // AsynqConf configures the background job worker pool. Queues maps a queue name

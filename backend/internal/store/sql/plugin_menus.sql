@@ -26,22 +26,12 @@ UPDATE sys_menu
 		     icon = $6, updated_at = NOW()
 		 WHERE id = $1
 
--- name: revivePluginMenuInsertSysTranslation
-INSERT INTO sys_translation (code, lang, value)
-			 VALUES ($1, 'en', $2)
-			 ON CONFLICT (code, lang) DO NOTHING
-
 -- name: insertPluginMenuInsertSysMenu
 INSERT INTO sys_menu
 		   (parent_id, type, name, code, route_path, component,
 		    redirect, icon, sort, status, plugin_id)
 		 VALUES (0, $1, $2, $3, $4, $5, $6, $7, $8, 1, $9)
 		 RETURNING id
-
--- name: insertPluginMenuInsertSysTranslation
-INSERT INTO sys_translation (code, lang, value)
-			 VALUES ($1, 'en', $2)
-			 ON CONFLICT (code, lang) DO NOTHING
 
 -- name: updatePluginMenuUpdateSysMenu
 UPDATE sys_menu

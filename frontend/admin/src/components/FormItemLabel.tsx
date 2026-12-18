@@ -142,8 +142,8 @@ function ValidatedControl({
     resting ?? existing ?? (meta.kind === "select" ? "" : undefined);
 
   // Form.Item injects its store-writing handler into this wrapper (its direct
-  // child), and we forward it through `fieldProps`. A linked control (e.g. the
-  // translation page, whose fields drive a sibling) also carries its own
+  // child), and we forward it through `fieldProps`. A linked control (e.g. a
+  // field that drives a sibling) also carries its own
   // onChange. Spreading children.props over fieldProps used to drop antd's
   // handler, so typing never reached the form store: the input looked read-only
   // and only the linked field (written via setFieldValue) changed. Keep both,

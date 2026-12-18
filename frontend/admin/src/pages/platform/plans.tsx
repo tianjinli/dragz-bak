@@ -44,6 +44,7 @@ import { TableActionGroup, actionColumnWidth } from "@/components/TableActionGro
 import { TablePanel } from "@/components/TablePanel";
 import { useAccessStore } from "@/stores/access";
 import { iconNode } from "@/router/menu-utils";
+import { menuLabel, permLabel } from "@/utils/preset-labels";
 import {
   buildMenuTree,
   menuTreeExpandableKeys,
@@ -245,10 +246,16 @@ function PlanCatalog() {
           const icon = String(item.icon || "");
           const isButton = String(item.type) === "button";
           const structural = !pickerMenuIds.has(Number(item.id));
+          // Same code-based mapping as the role grant tree: built-in pages and
+          // buttons follow the interface language, custom rows keep the
+          // stored name as fallback.
+          const label = isButton
+            ? permLabel(String(item.code ?? ""), String(item.name ?? ""))
+            : menuLabel(String(item.code ?? ""), String(item.name ?? ""));
           return (
             <span className="role-grant-tree-title">
               {icon ? iconNode(icon) : null}
-              <span>{String(item.name)}</span>
+              <span>{label}</span>
               {structural ? (
                 <span className="role-grant-tree-disabled">
                   {t("common.disabledOption")}
@@ -461,6 +468,7 @@ function PlanCatalog() {
                 title: t("common.status"),
                 dataIndex: "enabled",
                 width: 120,
+                align: "center",
                 ellipsis: false,
                 render: (value: boolean, row: PlatformPlan) => (
                   <Switch

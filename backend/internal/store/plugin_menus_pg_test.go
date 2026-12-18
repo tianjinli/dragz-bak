@@ -51,7 +51,7 @@ func TestSyncPluginMenusAgainstPostgres(t *testing.T) {
 	}
 
 	declared := []menuperm.MenuNode{
-		{Code: "probe_page", ParentCode: "probe_core", Name: "探针页", NameEn: "Probe Page",
+		{Code: "probe_page", ParentCode: "probe_core", Name: "探针页",
 			RoutePath: "/probe", Component: "/probe/index",
 			Icon: "lucide:box", Sort: 5, PluginID: "probe"},
 		{Code: "probe_child", ParentCode: "probe_page", Name: "子页", PluginID: "probe"},
@@ -195,7 +195,6 @@ func TestSyncPluginMenusTakesOverHardCodedRowAgainstPostgres(t *testing.T) {
 	declared := []menuperm.MenuNode{{
 		Code:      "example_page",
 		Name:      "示例插件",
-		NameEn:    "Example Plugin",
 		RoutePath: "/example",
 		Component: "/example/index",
 		Icon:      "lucide:box",
@@ -267,12 +266,6 @@ func setupMenuProbe(t *testing.T, ctx context.Context, tx *Tx, schema string) {
 		   deleted_at TIMESTAMPTZ NULL
 		 )`,
 		`CREATE UNIQUE INDEX uk_menu_code ON sys_menu (code) WHERE deleted_at IS NULL`,
-		`CREATE TABLE sys_translation (
-		   code VARCHAR(255) NOT NULL,
-		   lang VARCHAR(16) NOT NULL,
-		   value TEXT NOT NULL,
-		   PRIMARY KEY (code, lang)
-		 )`,
 		`CREATE TABLE sys_role_menu (
 		   role_id BIGINT NOT NULL,
 		   menu_id BIGINT NOT NULL,

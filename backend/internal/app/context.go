@@ -19,7 +19,6 @@ import (
 	"dragz-admin/backend/internal/noticenotify"
 	"dragz-admin/backend/internal/pkg/casbinx"
 	pkgi18n "dragz-admin/backend/internal/pkg/i18n"
-	"dragz-admin/backend/internal/pkg/translate"
 	"dragz-admin/backend/internal/pluginstate"
 	"dragz-admin/backend/internal/ratelimit"
 	"dragz-admin/backend/internal/security"
@@ -59,10 +58,7 @@ type Context struct {
 	Metrics    *metrics.Registry
 	Jobs       *jobs.Service
 	Translator *pkgi18n.Translator
-	// Translate is the free machine-translation client the translation page
-	// uses to fill the target column from the Chinese source.
-	Translate *translate.Client
-	Casbin    *casbinx.Enforcer
+	Casbin     *casbinx.Enforcer
 	// Plugins answers "is this plugin enabled?" for the route gate. It is
 	// injected by api.RegisterRoutes; nil means "everything is enabled", so a
 	// test or a misconfigured binary degrades to the pre-plugin behaviour
@@ -196,12 +192,6 @@ func NewContext(c config.Config) (*Context, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("initialize i18n: %w", err)
 	}
-	// Built unconditionally: it holds no connection and reaches out only when a
-	// translation is asked for, so a deployment that never uses it pays nothing.
-	translateClient := translate.New(c.Translate.Providers, time.Duration(c.Translate.TimeoutMs)*time.Millisecond)
-	// sys_translate_cache makes results survive restarts and span replicas;
-	// the client treats the store as best-effort and degrades silently.
-	translateClient.SetPersistent(authRepo)
 	enforcer, err := casbinx.NewEnforcer()
 	if err != nil {
 		_ = db.Close()
@@ -239,7 +229,6 @@ func NewContext(c config.Config) (*Context, error) {
 		Mailer:          NewConfigMailer(authRepo, secretBox),
 		Jobs:            jobService,
 		Translator:      translator,
-		Translate:       translateClient,
 		Casbin:          enforcer,
 		Bus:             eventbus.New(),
 		WS:              hub,

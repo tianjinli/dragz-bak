@@ -18,6 +18,7 @@ import {
 import { Check, Eye, Pencil, Plus, Star, StarOff, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import i18n from "@/i18n";
+import { dictItemLabel, dictTypeLabel } from "@/utils/preset-labels";
 import {
   createDictionaryItemApi,
   createDictionaryTypeApi,
@@ -198,7 +199,9 @@ export function DictionaryPage() {
 
   const keyword = typeKeyword.trim().toLowerCase();
   const filteredTypes = types.filter((row) =>
-    `${row.name ?? ""} ${row.code ?? ""}`.toLowerCase().includes(keyword),
+    `${row.name ?? ""} ${dictTypeLabel(row.code, String(row.name ?? ""), row.isSystem)} ${row.code ?? ""}`
+      .toLowerCase()
+      .includes(keyword),
   );
   const enabledPreviewItems = previewItems.filter((row) => isEnabled(row.enabled));
 
@@ -334,7 +337,12 @@ export function DictionaryPage() {
   };
 
   const previewOptions = enabledPreviewItems.map((row) => {
-    const label = String(row.label ?? row.value ?? "");
+    const label = dictItemLabel(
+      previewingType?.code,
+      String(row.value ?? ""),
+      String(row.label ?? row.value ?? ""),
+      previewingType?.isSystem,
+    );
     return {
       label: <DictionaryItemLabel label={label} color={row.color} />,
       title: label,
@@ -417,7 +425,11 @@ export function DictionaryPage() {
                   {
                     danger: true,
                     disabled: !!row.isSystem,
-                    confirmName: String(row.name ?? row.code ?? ""),
+                    confirmName: dictTypeLabel(
+                      row.code,
+                      String(row.name ?? row.code ?? ""),
+                      row.isSystem,
+                    ),
                     icon: <Trash2 size={16} />,
                     label: t("common.delete"),
                     onClick: () => removeType(row),
@@ -441,9 +453,9 @@ export function DictionaryPage() {
                       <div className="dictionary-type-name-line">
                         <TableEllipsisTip
                           className="dictionary-type-name"
-                          title={String(row.name ?? "")}
+                          title={dictTypeLabel(row.code, String(row.name ?? ""), row.isSystem)}
                         >
-                          {String(row.name ?? "")}
+                          {dictTypeLabel(row.code, String(row.name ?? ""), row.isSystem)}
                         </TableEllipsisTip>
                         {row.isSystem ? (
                           <Tag className="dictionary-system-tag" color="blue">
@@ -471,7 +483,9 @@ export function DictionaryPage() {
               selected ? (
                 <div className="dictionary-detail-title">
                   <div className="dictionary-detail-name-line">
-                    <span className="dictionary-detail-name">{String(selected.name ?? "")}</span>
+                    <span className="dictionary-detail-name">
+                      {dictTypeLabel(selected.code, String(selected.name ?? ""), selected.isSystem)}
+                    </span>
                     <span className="dictionary-detail-code">({String(selected.code ?? "")})</span>
                     {selected.isSystem ? (
                       <Tag color="blue">{t("system.settings.dict.builtin")}</Tag>
@@ -514,7 +528,12 @@ export function DictionaryPage() {
                   render: (value, row) => (
                     <span className="dictionary-label-cell">
                       <DictionaryItemLabel
-                        label={String(value ?? "")}
+                        label={dictItemLabel(
+                          selected?.code,
+                          String(row.value ?? ""),
+                          String(value ?? ""),
+                          selected?.isSystem,
+                        )}
                         color={row.color}
                       />
                     </span>
@@ -561,7 +580,8 @@ export function DictionaryPage() {
                 {
                   title: t("common.status"),
                   dataIndex: "enabled",
-                  width: 100,
+                  width: 120,
+                  align: "center",
                   render: (value, row) => (
                     <Switch
                       aria-label={t("common.status")}
@@ -785,7 +805,7 @@ export function DictionaryPage() {
         footer={null}
         title={
           previewingType
-            ? `${previewingType.name} · ${t("system.settings.dict.preview")}`
+            ? `${dictTypeLabel(previewingType.code, String(previewingType.name ?? ""), previewingType.isSystem)} · ${t("system.settings.dict.preview")}`
             : undefined
         }
         onCancel={() => setPreviewingType(null)}

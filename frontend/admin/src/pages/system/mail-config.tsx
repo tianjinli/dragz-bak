@@ -20,9 +20,9 @@ export function MailConfigPage({
     <ResourceCrudPage
       title={t("system.settings.mail.title")}
       endpoint="/system/mail-configs"
-      createCode="system:config:mail"
-      updateCode="system:config:mail"
-      deleteCode="system:config:mail"
+      createCode="system:config:mail:create"
+      updateCode="system:config:mail:update"
+      deleteCode="system:config:mail:delete"
       headerTabs={headerTabs}
       paged={false}
       searchMode="none"
