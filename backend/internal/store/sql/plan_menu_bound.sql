@@ -121,3 +121,14 @@ WITH RECURSIVE platform_tree AS (
 )
 SELECT id FROM platform_tree WHERE id = ANY($1::bigint[])
 
+-- name: pruneStalePlanMenusDeleteSysPlanMenu
+-- Menu syncs soft delete retired rows (so a returning route keeps its role
+-- grants), but a plan binding may only name live menus. Drop references to
+-- tombstones: keeping them makes the next plan edit fail validation and shows
+-- phantom ids in version snapshots.
+DELETE FROM sys_plan_menu pm
+WHERE NOT EXISTS (
+  SELECT 1 FROM sys_menu m
+  WHERE m.id = pm.menu_id AND m.deleted_at IS NULL
+)
+

@@ -121,6 +121,13 @@ func syncPermissionMenus(ctx context.Context, tx *Tx, buttons []menuperm.Button)
 			return fmt.Errorf("retire permission %q: %w", code, err)
 		}
 	}
+	// A retired button stays in sys_plan_menu only until the plan is next
+	// saved, at which point validation rejects the tombstone. Split buttons
+	// already copied their plan bindings on insert, so dropping stale rows
+	// loses nothing and keeps every plan editable.
+	if err := pruneStalePlanMenus(ctx, tx); err != nil {
+		return err
+	}
 
 	if err := q.GrantAllButtonsToSystemRole(ctx); err != nil {
 		return fmt.Errorf("grant permissions to the super administrator role: %w", err)

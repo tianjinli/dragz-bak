@@ -271,6 +271,11 @@ func setupMenuProbe(t *testing.T, ctx context.Context, tx *Tx, schema string) {
 		   menu_id BIGINT NOT NULL,
 		   PRIMARY KEY (role_id, menu_id)
 		 )`,
+		`CREATE TABLE sys_plan_menu (
+		   plan_id BIGINT NOT NULL,
+		   menu_id BIGINT NOT NULL,
+		   PRIMARY KEY (plan_id, menu_id)
+		 )`,
 	} {
 		if _, err := tx.ExecContext(ctx, statement); err != nil {
 			t.Fatalf("setup %q: %v", statement, err)

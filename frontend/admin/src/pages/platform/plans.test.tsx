@@ -6,6 +6,7 @@ import { useAccessStore } from "@/stores/access";
 const apiMocks = vi.hoisted(() => ({
   createPlan: vi.fn(),
   listMenusApi: vi.fn(),
+  listPlanVersions: vi.fn(),
   listPlans: vi.fn(),
   updatePlan: vi.fn(),
   updatePlanEnabled: vi.fn(),
@@ -13,6 +14,7 @@ const apiMocks = vi.hoisted(() => ({
 
 vi.mock("@/api/platform", () => ({
   createPlan: apiMocks.createPlan,
+  listPlanVersions: apiMocks.listPlanVersions,
   listPlans: apiMocks.listPlans,
   updatePlan: apiMocks.updatePlan,
   updatePlanEnabled: apiMocks.updatePlanEnabled,
@@ -73,6 +75,7 @@ const plan = {
   remark: "",
   enabled: true,
   sort: 0,
+  version: 1,
   createdAt: "2026-12-01T10:20:30+08:00",
   entitlements: [
     { key: "quota.seats", value: "100" },
@@ -97,6 +100,7 @@ describe("platform plans page", () => {
     });
     apiMocks.listPlans.mockResolvedValue([plan]);
     apiMocks.listMenusApi.mockResolvedValue(menus);
+    apiMocks.listPlanVersions.mockResolvedValue([]);
     apiMocks.createPlan.mockResolvedValue(plan);
     apiMocks.updatePlan.mockResolvedValue(plan);
     apiMocks.updatePlanEnabled.mockResolvedValue({ success: true });
@@ -106,6 +110,148 @@ describe("platform plans page", () => {
     cleanup();
     await i18n.changeLanguage("zh-CN");
     vi.clearAllMocks();
+  });
+
+  it("renders the plan version column", async () => {
+    render(<PlatformPlansPage />);
+    await screen.findByText("Free");
+    expect(screen.getByText("v1")).toBeInTheDocument();
+  });
+
+  it("opens the version history drawer with snapshot details", async () => {
+    apiMocks.listMenusApi.mockResolvedValue([
+      ...menus,
+      { id: 201, parentId: 0, name: "Custom page", type: "page", code: "custom_page" },
+      { id: 202, parentId: 201, name: "Custom button", type: "button", code: "custom:btn" },
+    ]);
+    apiMocks.listPlanVersions.mockResolvedValue([
+      {
+        id: 2,
+        version: 2,
+        code: "free",
+        name: "Free Plus",
+        entitlements: [
+          { key: "quota.seats", value: "200" },
+          { key: "quota.storage_bytes", value: String(20 * GIB) },
+          { key: "quota.api_calls", value: "800" },
+        ],
+        menus: [201, 202, 999],
+        seats: 200,
+        storageBytes: 20 * GIB,
+        createdAt: "2026-12-02T10:20:30+08:00",
+        operator: "Admin",
+      },
+      {
+        id: 1,
+        version: 1,
+        code: "free",
+        name: "Free",
+        entitlements: [{ key: "quota.seats", value: "100" }],
+        menus: [],
+        seats: 100,
+        storageBytes: 0,
+        createdAt: "2026-12-01T10:20:30+08:00",
+        operator: "",
+      },
+    ]);
+    render(<PlatformPlansPage />);
+    await screen.findByText("Free");
+
+    fireEvent.click(screen.getByRole("button", { name: /版本历史|Version history/i }));
+
+    await waitFor(() => expect(apiMocks.listPlanVersions).toHaveBeenCalledWith(1));
+    const drawer = document.querySelector(".ant-drawer") as HTMLElement;
+    expect(await within(drawer).findByText("Free Plus")).toBeInTheDocument();
+    expect(within(drawer).getByText("v2")).toBeInTheDocument();
+    expect(within(drawer).getByText("v1")).toBeInTheDocument();
+    expect(within(drawer).getByText("Admin")).toBeInTheDocument();
+
+    expect(drawer.querySelector(".ant-table-header")).toBeTruthy();
+    expect(drawer.querySelector(".ant-table-body")).toBeTruthy();
+
+    const row = within(drawer).getByText("Free Plus").closest("tr") as HTMLElement;
+    fireEvent.click(within(row).getByRole("button", { name: /查看详情|View detail/i }));
+
+    // The detail replaces the version list in the same drawer (no nested modal).
+    await waitFor(() => expect(drawer.querySelector(".ant-table")).toBeNull());
+    expect(document.querySelector(".ant-modal")).toBeNull();
+    expect(await within(drawer).findByText(/^200$/)).toBeInTheDocument();
+    expect(within(drawer).getByText(/20 GB/)).toBeInTheDocument();
+    expect(within(drawer).getByText("quota.api_calls")).toBeInTheDocument();
+    expect(within(drawer).getByText(/^800$/)).toBeInTheDocument();
+    expect(within(drawer).getByText("Custom page")).toBeInTheDocument();
+    // Collapsed by default: the child button only renders after expanding.
+    expect(within(drawer).queryByText("Custom button")).toBeNull();
+    expect(within(drawer).getByText("#999")).toBeInTheDocument();
+    // Menus render as a read-only tree: counts, button badge/code, retired tag.
+    expect(drawer.querySelector(".menu-bound-tree")).toBeTruthy();
+    expect(within(drawer).getByText("1 个页面 · 1 个按钮")).toBeInTheDocument();
+    fireEvent.click(within(drawer).getByRole("button", { name: /展开|Expand/i }));
+    expect(await within(drawer).findByText("Custom button")).toBeInTheDocument();
+    expect(within(drawer).getByText("按钮")).toBeInTheDocument();
+    expect(within(drawer).getByText("custom:btn")).toBeInTheDocument();
+    expect(within(drawer).getByText("已失效")).toBeInTheDocument();
+
+    // Back returns to the version list.
+    fireEvent.click(within(drawer).getByRole("button", { name: /返回列表|Back to list/i }));
+    expect(await within(drawer).findByText("Free Plus")).toBeInTheDocument();
+    expect(within(drawer).getByText("v2")).toBeInTheDocument();
+  });
+
+  it("paginates the version history and keeps older versions on later pages", async () => {
+    const versions = Array.from({ length: 22 }, (_, index) => {
+      const version = 22 - index;
+      return {
+        id: version,
+        version,
+        code: "free",
+        name: `Free v${version}`,
+        entitlements: [],
+        menus: [],
+        seats: 0,
+        storageBytes: 0,
+        createdAt: "2026-12-01T10:20:30+08:00",
+        operator: "Admin",
+      };
+    });
+    apiMocks.listPlanVersions.mockResolvedValue(versions);
+    render(<PlatformPlansPage />);
+    await screen.findByText("Free");
+    fireEvent.click(screen.getByRole("button", { name: /版本历史|Version history/i }));
+    await waitFor(() => expect(apiMocks.listPlanVersions).toHaveBeenCalledWith(1));
+
+    // Default page size is 20, so v22..v3 sit on page 1 and v2 waits on page 2.
+    expect(await screen.findByText("Free v22")).toBeInTheDocument();
+    expect(screen.queryByText("Free v2")).toBeNull();
+    fireEvent.click(document.querySelector(".ant-pagination-item-2") as HTMLElement);
+    expect(await screen.findByText("Free v2")).toBeInTheDocument();
+    expect(screen.queryByText("Free v22")).toBeNull();
+  });
+
+  it("keeps the version pager visible when every row fits on one page", async () => {
+    apiMocks.listPlanVersions.mockResolvedValue([
+      {
+        id: 1,
+        version: 1,
+        code: "free",
+        name: "Free",
+        entitlements: [],
+        menus: [],
+        seats: 0,
+        storageBytes: 0,
+        createdAt: "2026-12-01T10:20:30+08:00",
+        operator: "Admin",
+      },
+    ]);
+    render(<PlatformPlansPage />);
+    await screen.findByText("Free");
+    fireEvent.click(screen.getByRole("button", { name: /版本历史|Version history/i }));
+    await waitFor(() => expect(apiMocks.listPlanVersions).toHaveBeenCalledWith(1));
+
+    const drawer = document.querySelector(".ant-drawer") as HTMLElement;
+    expect(await within(drawer).findByText("v1")).toBeInTheDocument();
+    expect(drawer.querySelector(".ant-pagination")).not.toBeNull();
+    expect(drawer.querySelector(".ant-pagination-options-size-changer")).not.toBeNull();
   });
 
   it("shows seats, storage in GB, and the menu count", async () => {
@@ -255,6 +401,23 @@ describe("platform plans page", () => {
     expect(saved.menus).not.toContain(73);
   });
 
+  it("drops a bound menu that was retired from the catalog before saving", async () => {
+    // Menu 999 is still in the plan binding but absent from the live catalog:
+    // submitting it would fail validation with ErrPlanMenuInvalid.
+    apiMocks.listPlans.mockResolvedValue([{ ...plan, menus: [12, 999] }]);
+    render(<PlatformPlansPage />);
+    await screen.findByText("Free");
+    fireEvent.click(screen.getByRole("button", { name: /编辑|Edit/i }));
+    await waitFor(() => expect(document.querySelector(".ant-tree")).toBeTruthy());
+
+    fireEvent.click(screen.getByRole("button", { name: /保存|Save/i }));
+
+    await waitFor(() => expect(apiMocks.updatePlan).toHaveBeenCalledTimes(1));
+    const saved = apiMocks.updatePlan.mock.calls[0][1];
+    expect(saved.menus).toEqual(expect.arrayContaining([12, 5]));
+    expect(saved.menus).not.toContain(999);
+  });
+
   it("localizes preset menu and button labels in the plan menu tree", async () => {
     await i18n.changeLanguage("en-US");
     apiMocks.listPlans.mockResolvedValue([{ ...plan, menus: [] }]);
@@ -267,10 +430,10 @@ describe("platform plans page", () => {
     fireEvent.click(screen.getByRole("button", { name: /编辑|Edit/i }));
     await waitFor(() => expect(document.querySelector(".ant-tree")).toBeTruthy());
 
-    expect(screen.getByText("Workbench")).toBeInTheDocument();
+    expect(screen.getByText("Dashboard")).toBeInTheDocument();
     expect(screen.queryByText("工作台")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /展开|Expand/i }));
-    expect(await screen.findByText("Create User")).toBeInTheDocument();
+    expect(await screen.findByText("Add User")).toBeInTheDocument();
     expect(screen.queryByText("新增用户")).toBeNull();
   });
 

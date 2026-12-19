@@ -25,7 +25,13 @@ import {
   type CreateInviteResult,
   type Member,
 } from '@/api/lifecycle';
-import { listDepartmentsApi, listPositionsApi, listRolesApi, storageFileContentUrl, type ResourceRecord } from '@/api/system';
+import {
+  listDepartmentOptionsApi,
+  listPositionOptionsApi,
+  listRoleOptionsApi,
+  storageFileContentUrl,
+  type ResourceRecord,
+} from '@/api/system';
 import { FormDrawer } from '@/components/FormDrawer';
 import { EntityTags } from '@/components/EntityTags';
 import { FilePreviewOverlay } from '@/components/FilePreviewOverlay';
@@ -109,12 +115,12 @@ const EMPTY_FILTERS: MemberFilters = { keyword: '' };
 const POSITION_PAGE_SIZE = 200;
 
 async function loadAllPositions(): Promise<ResourceRecord[]> {
-  const first = await listPositionsApi({ page: 1, pageSize: POSITION_PAGE_SIZE });
+  const first = await listPositionOptionsApi({ page: 1, pageSize: POSITION_PAGE_SIZE });
   const items = [...(first.items ?? [])];
   const total = Number(first.total ?? items.length);
   const pages = Math.ceil(total / POSITION_PAGE_SIZE);
   for (let page = 2; page <= pages; page += 1) {
-    const next = await listPositionsApi({ page, pageSize: POSITION_PAGE_SIZE });
+    const next = await listPositionOptionsApi({ page, pageSize: POSITION_PAGE_SIZE });
     items.push(...(next.items ?? []));
   }
   return items;
@@ -185,13 +191,13 @@ export function MemberPage() {
 
   useEffect(() => {
     void load();
-    void listRolesApi()
+    void listRoleOptionsApi()
       .then(setRoles)
       .catch((err: unknown) => {
         setRoles([]);
         noteOptionLoadFailure('role', err);
       });
-    void listDepartmentsApi()
+    void listDepartmentOptionsApi()
       .then(setDepartments)
       .catch((err: unknown) => {
         setDepartments([]);

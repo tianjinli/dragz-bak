@@ -227,5 +227,36 @@ describe('PluginPage', () => {
       expect(apiMocks.listPluginsApi).toHaveBeenCalledTimes(2);
     });
     expect(loadAccess).toHaveBeenCalled();
+    // The controlled modal is dismissed only after the server confirms the
+    // uninstall; onOk never closes it implicitly.
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+  });
+
+  it('keeps the uninstall modal open with the typed id when the call fails', async () => {
+    apiMocks.listPluginsApi.mockResolvedValue([systemRow, demoRow]);
+    apiMocks.uninstallPluginApi.mockRejectedValue(new Error('drop failed'));
+
+    render(<PluginPage />);
+    await screen.findByText('示例插件');
+
+    fireEvent.click(screen.getByRole('button', { name: '卸载' }));
+    const confirmInput = await screen.findByPlaceholderText('demo');
+    fireEvent.change(confirmInput, { target: { value: 'demo' } });
+    fireEvent.click(await screen.findByRole('button', { name: /确\s*认\s*卸\s*载/ }));
+
+    await waitFor(() => {
+      expect(apiMocks.uninstallPluginApi).toHaveBeenCalledWith('demo');
+    });
+    await waitFor(() => {
+      expect(apiMocks.listPluginsApi).toHaveBeenCalledTimes(2);
+    });
+    // Still installed: the row keeps its uninstall action and the modal stays
+    // open with the typed confirmation so the user can retry without retyping.
+    expect(screen.getByRole('button', { name: '卸载' })).toBeTruthy();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect((screen.getByPlaceholderText('demo') as HTMLInputElement).value).toBe('demo');
+    expect(loadAccess).not.toHaveBeenCalled();
   });
 });

@@ -35,6 +35,10 @@ var seedMenuIDs = map[string]uint64{
 	"platform_tenants":     89,
 	"platform_plans":       90,
 	"system_tenant_config": 91,
+	// 邀请记录 (under 运维审计) and 执行日志 (hidden page under 平台管理):
+	// both own their API buttons since the 2026-12-19 permission split.
+	"system_invite":   96,
+	"system_job_log":  97,
 	// Hidden page rows for the 配置管理 tabs (migrations/104): the sidebar
 	// never shows them, but their permission buttons hang under them.
 	"system_config_website":       92,

@@ -43,8 +43,8 @@ VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)
 SELECT code, name, version FROM sys_plan WHERE id = $1
 
 -- name: planSnapshotForInsertSysPlanVersion
-INSERT INTO sys_plan_version (plan_id, version, snapshot)
-VALUES ($1, $2, $3::jsonb)
+INSERT INTO sys_plan_version (plan_id, version, snapshot, created_by)
+VALUES ($1, $2, $3::jsonb, $4)
 ON CONFLICT (plan_id, version) DO NOTHING
 RETURNING id
 
@@ -54,12 +54,6 @@ SELECT id FROM sys_plan_version WHERE plan_id = $1 AND version = $2
 -- name: buildPlanSnapshotSelectSysPlanEntitlement
 SELECT entitlement_key, entitlement_value FROM sys_plan_entitlement
 WHERE plan_id = $1 ORDER BY entitlement_key
-
--- name: applySnapshotQuotasInsertSysTenantQuota
-INSERT INTO sys_tenant_quota (tenant_id, quota_key, limit_value, used_value)
-VALUES ($1, $2, $3, 0)
-ON CONFLICT (tenant_id, quota_key) DO UPDATE
-SET limit_value = EXCLUDED.limit_value, updated_at = NOW()
 
 -- name: createInviteTxSelectSysUser
 SELECT EXISTS (

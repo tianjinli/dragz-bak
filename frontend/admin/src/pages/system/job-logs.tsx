@@ -31,6 +31,9 @@ export function JobLogPage() {
       return;
     }
     let active = true;
+    // Job pages are platform-only: both /api/system/jobs and the log route are
+    // Platform-gated, so this lookup runs with the same caller the log list
+    // already requires. A failure only leaves the heading generic.
     void listJobsApi()
       .then((value) => {
         if (!active) return;

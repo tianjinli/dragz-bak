@@ -570,6 +570,24 @@
         ]
       }
     },
+    "/api/platform/plans/:id/versions": {
+      "get": {
+        "operationId": "get_api_platform_plans__id_versions",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "system"
+        ]
+      }
+    },
     "/api/platform/tenants": {
       "get": {
         "operationId": "get_api_platform_tenants",
@@ -2210,6 +2228,60 @@
         ]
       }
     },
+    "/api/system/options/departments": {
+      "get": {
+        "operationId": "get_api_system_options_departments",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/system/options/positions": {
+      "get": {
+        "operationId": "get_api_system_options_positions",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/system/options/roles": {
+      "get": {
+        "operationId": "get_api_system_options_roles",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "system"
+        ]
+      }
+    },
     "/api/system/plugins": {
       "get": {
         "operationId": "get_api_system_plugins",
@@ -3015,6 +3087,24 @@
       },
       "put": {
         "operationId": "put_api_tenant_members__id",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/tenant/options/members": {
+      "get": {
+        "operationId": "get_api_tenant_options_members",
         "responses": {
           "200": {
             "description": "OK"

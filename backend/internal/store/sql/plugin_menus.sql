@@ -29,8 +29,8 @@ UPDATE sys_menu
 -- name: insertPluginMenuInsertSysMenu
 INSERT INTO sys_menu
 		   (parent_id, type, name, code, route_path, component,
-		    redirect, icon, sort, status, plugin_id)
-		 VALUES (0, $1, $2, $3, $4, $5, $6, $7, $8, 1, $9)
+		    redirect, icon, sort, enabled, plugin_id)
+		 VALUES (0, $1, $2, $3, $4, $5, $6, $7, $8, TRUE, $9)
 		 RETURNING id
 
 -- name: updatePluginMenuUpdateSysMenu

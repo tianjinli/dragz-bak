@@ -428,7 +428,7 @@ describe('TablePanel (antd sticky Table)', () => {
     }
     vi.stubGlobal('ResizeObserver', MeasuringResizeObserver);
 
-    const { container, rerender } = render(
+    const { container } = render(
       <div className="list-table-main-wrapper" style={{ height: 360 }}>
         <TablePanel rowKey="id" dataSource={rows} columns={columns} pagination={false} scroll={{ x: 'max-content' }} />
       </div>,

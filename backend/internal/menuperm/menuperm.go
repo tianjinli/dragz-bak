@@ -226,7 +226,8 @@ var splitGrantSources = map[string]string{
 	"system:job:update":  "system:job:manage",
 	"system:job:delete":  "system:job:manage",
 	"system:job:run":     "system:job:manage",
-	"system:job:logs":    "system:job:manage",
+	// 执行日志 (system_job_log) split out of the job page's logs button.
+	"system:job-log:query": "system:job:logs",
 	// plugins
 	"system:plugin:uninstall": "system:plugin:manage",
 	"system:plugin:install":   "system:plugin:manage",
@@ -244,9 +245,10 @@ var splitGrantSources = map[string]string{
 	"platform:tenant:export":               "platform:tenant:manage",
 	"platform:plan:status":                 "platform:plan:update",
 	// tenant membership / invites
-	"system:member:invite:query":  "system:member:query",
 	"system:member:invite:create": "system:member:invite",
-	"system:member:invite:delete": "system:member:invite",
+	// 邀请记录 (system_invite) split out of 成员管理's invite buttons.
+	"system:invite:query":  "system:member:invite:query",
+	"system:invite:delete": "system:member:invite:delete",
 	// tenant config / mail templates
 	"system:tenantConfig:reset":    "system:tenantConfig:update",
 	"system:mail-template:content": "system:mail-template:query",
@@ -330,9 +332,11 @@ var nounLabels = map[string]string{
 	"mail-log":             "邮件日志",
 	"session":              "会话",
 	"job":                  "定时任务",
+	"job-log":              "执行日志",
 	"plugin":               "插件",
 	"member":               "成员",
 	"member:invite":        "成员邀请",
+	"invite":               "邀请记录",
 	"tenant":               "租户",
 	"tenantConfig":         "租户设置",
 	"plan":                 "套餐",

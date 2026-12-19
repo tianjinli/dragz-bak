@@ -118,7 +118,6 @@ function omitFormItemInjectionProps(
 function ValidatedControl({
   children,
   defaultPlaceholder,
-  name,
   ...fieldProps
 }: {
   children: ReactNode;

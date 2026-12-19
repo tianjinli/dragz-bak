@@ -46,7 +46,7 @@ export function ProfilePage() {
   const avatarText = avatarInitial(user?.nickname || user?.username);
   const loadAccess = useAuthStore((state) => state.loadAccess);
   const [section, setSection] = useState<SectionKey>('basic');
-  const [dirty, setDirty] = useState(false);
+  const [_dirty, setDirty] = useState(false);
   const [cropFile, setCropFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);

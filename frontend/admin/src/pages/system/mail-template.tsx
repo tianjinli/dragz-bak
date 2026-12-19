@@ -119,7 +119,6 @@ export function MailTemplatePage({
     en: false,
   });
   const [activeLang, setActiveLang] = useState<ContentLang>('zh');
-  const [saving, setSaving] = useState(false);
 
   const [previewRow, setPreviewRow] = useState<MailTemplate | null>(null);
   const [previewLang, setPreviewLang] = useState<ContentLang>('zh');
@@ -205,7 +204,6 @@ export function MailTemplatePage({
         return;
       }
     }
-    setSaving(true);
     try {
       for (const lang of dirtyLangs) {
         await saveMailTemplateContentApi(editorRow.code, {
@@ -220,8 +218,6 @@ export function MailTemplatePage({
       await load();
     } catch {
       message.error(t('system.mailTemplate.saveFailed'));
-    } finally {
-      setSaving(false);
     }
   };
 

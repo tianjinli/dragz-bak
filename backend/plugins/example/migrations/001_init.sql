@@ -27,12 +27,14 @@ CREATE TABLE IF NOT EXISTS sys_example_item (
 
 -- Menu id 1000 keeps plugin-owned menus out of the core bands (1-99, 82-86).
 -- plugin_id is what makes the menu disappear when the plugin is disabled.
+-- Core migration 093 turned sys_menu.status into the boolean `enabled` column,
+-- so a fresh install must name `enabled`; `visible` defaults to true.
 INSERT INTO sys_menu
   (id, parent_id, type, name, code, route_name, route_path, component, redirect, icon,
-   sort, status, plugin_id)
+   sort, enabled, plugin_id)
 VALUES
   (1000, 0, 'page', '示例插件', 'example_page', 'ExamplePage', '/example', '/example/index',
-   '', 'lucide:box', 900, 1, 'example')
+   '', 'lucide:box', 900, TRUE, 'example')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO sys_role_menu (role_id, menu_id)

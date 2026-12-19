@@ -7,7 +7,7 @@ const apiMocks = vi.hoisted(() => ({
   deleteResourceApi: vi.fn(),
   getResourceApi: vi.fn(),
   getRoleGrantsApi: vi.fn(),
-  listDepartmentsApi: vi.fn(),
+  listDepartmentOptionsApi: vi.fn(),
   listDictionaryValuesApi: vi.fn(),
   listMenusApi: vi.fn(),
   listAssignableMenusApi: vi.fn(),
@@ -23,27 +23,14 @@ const {
   createResourceApi,
   getResourceApi,
   getRoleGrantsApi,
-  listDepartmentsApi,
-  listDictionaryValuesApi,
+  listDepartmentOptionsApi,
   listMenusApi,
   listAssignableMenusApi,
-  listPositionsApi,
   listResourceApi,
-  listRolesApi,
-  resetUserPasswordApi,
   saveRoleGrantsApi,
   updateResourceApi,
   updateResourceStatusApi,
 } = apiMocks;
-
-const GENDER_DICT = {
-  displayType: 'segmented',
-  items: [
-    { id: 5, label: '男', value: 'male' },
-    { id: 6, label: '女', value: 'female' },
-    { id: 7, label: '保密', value: 'unknown' },
-  ],
-};
 
 const resizeObserverCallbacks: ResizeObserverCallback[] = [];
 class ResizeObserverMock {
@@ -76,7 +63,7 @@ vi.mock('@/api/system', () => ({
   deleteResourceApi: apiMocks.deleteResourceApi,
   getResourceApi: apiMocks.getResourceApi,
   getRoleGrantsApi: apiMocks.getRoleGrantsApi,
-  listDepartmentsApi: apiMocks.listDepartmentsApi,
+  listDepartmentOptionsApi: apiMocks.listDepartmentOptionsApi,
   listDictionaryValuesApi: apiMocks.listDictionaryValuesApi,
   listMenusApi: apiMocks.listMenusApi,
   listAssignableMenusApi: apiMocks.listAssignableMenusApi,
@@ -159,40 +146,6 @@ vi.mock('@/components/Page', () => ({ Page: ({ children }: { children: React.Rea
 import { useSystemConfigStore } from '@/stores/system-config';
 import { RolePage } from './roles';
 
-function mockUsersList(result: { items: Record<string, unknown>[]; total: number } | Record<string, unknown>[]) {
-  // The platform user page now derives row actions from tenant membership:
-  // default rows to an active member with no other affiliations unless a test
-  // overrides those fields explicitly.
-  const normalized = Array.isArray(result)
-    ? result
-    : {
-        ...result,
-        items: result.items.map((item) => ({
-          tenantMember: true,
-          membershipCount: 0,
-          ...item,
-        })),
-      };
-  listResourceApi.mockImplementation((path: string) => {
-    if (path === '/system/users') return Promise.resolve(normalized);
-    if (path === '/system/roles') return Promise.resolve([]);
-    return Promise.resolve([]);
-  });
-}
-
-async function waitForUserPageReady() {
-  await waitFor(() => expect(listResourceApi).toHaveBeenCalled());
-  await screen.findByRole('button', { name: /^新增$/ });
-}
-
-async function openCreateUserDrawer() {
-  fireEvent.click(screen.getByRole('button', { name: /^新增$/ }));
-  await waitFor(
-    () => expect(screen.getByLabelText('账号', { selector: 'input' })).toBeInTheDocument(),
-    { timeout: 15000 },
-  );
-}
-
 async function flushPendingUi() {
   // Let antd Form debounce / Tree measure timers settle while jsdom still exists.
   await new Promise((resolve) => setTimeout(resolve, 50));
@@ -224,7 +177,7 @@ describe('RolePage system role operations', () => {
     createResourceApi.mockReset();
     getResourceApi.mockReset();
     getRoleGrantsApi.mockReset();
-    listDepartmentsApi.mockReset();
+    listDepartmentOptionsApi.mockReset();
     listMenusApi.mockReset();
     listAssignableMenusApi.mockReset();
     listAssignableMenusApi.mockImplementation(() => listMenusApi());
@@ -233,7 +186,7 @@ describe('RolePage system role operations', () => {
     updateResourceApi.mockReset();
     updateResourceStatusApi.mockReset();
     getRoleGrantsApi.mockResolvedValue({ dataScope: 1, departmentIds: [], menuIds: [], permissionIds: [] });
-    listDepartmentsApi.mockResolvedValue([]);
+    listDepartmentOptionsApi.mockResolvedValue([]);
     listMenusApi.mockResolvedValue([]);
     saveRoleGrantsApi.mockResolvedValue(undefined);
     updateResourceApi.mockResolvedValue(undefined);
@@ -278,7 +231,7 @@ describe('RolePage system role operations', () => {
 
   it('requires departments in the role drawer when data scope is custom', async () => {
     listResourceApi.mockResolvedValue([]);
-    listDepartmentsApi.mockResolvedValue([{ id: 3, name: '研发部', parentId: 0, enabled: true }]);
+    listDepartmentOptionsApi.mockResolvedValue([{ id: 3, name: '研发部', parentId: 0, enabled: true }]);
 
     render(<StrictMode><RolePage /></StrictMode>);
     fireEvent.click(await screen.findByRole('button', { name: '新增' }));
@@ -291,7 +244,7 @@ describe('RolePage system role operations', () => {
     fireEvent.click(await screen.findByTitle('自定义部门'));
 
     expect(await screen.findByLabelText('部门')).toBeInTheDocument();
-    await waitFor(() => expect(listDepartmentsApi).toHaveBeenCalled());
+    await waitFor(() => expect(listDepartmentOptionsApi).toHaveBeenCalled());
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
     await waitFor(() => expect(screen.getByText('请选择部门')).toBeInTheDocument());
     expect(createResourceApi).not.toHaveBeenCalled();
@@ -299,7 +252,7 @@ describe('RolePage system role operations', () => {
 
   it('saves custom departments from the role drawer on create', async () => {
     listResourceApi.mockResolvedValue([]);
-    listDepartmentsApi.mockResolvedValue([{ id: 3, name: '研发部', parentId: 0, enabled: true }]);
+    listDepartmentOptionsApi.mockResolvedValue([{ id: 3, name: '研发部', parentId: 0, enabled: true }]);
     createResourceApi.mockResolvedValue({ id: 9 });
 
     render(<StrictMode><RolePage /></StrictMode>);
@@ -334,7 +287,7 @@ describe('RolePage system role operations', () => {
 
   it('does not cascade parent and child department checks in the role drawer', async () => {
     listResourceApi.mockResolvedValue([]);
-    listDepartmentsApi.mockResolvedValue([
+    listDepartmentOptionsApi.mockResolvedValue([
       { id: 1, name: '总部', parentId: 0, enabled: true },
       { id: 2, name: '研发部', parentId: 1, enabled: true },
     ]);
@@ -374,20 +327,20 @@ describe('RolePage system role operations', () => {
       { id: 2, name: '客户端', code: 'client', dataScope: 4, userCount: 0, enabled: true, isSystem: false },
     ]);
     getRoleGrantsApi.mockResolvedValue({ dataScope: 4, departmentIds: [3], menuIds: [], permissionIds: [] });
-    listDepartmentsApi.mockResolvedValue([{ id: 3, name: '研发部', parentId: 0, enabled: true }]);
+    listDepartmentOptionsApi.mockResolvedValue([{ id: 3, name: '研发部', parentId: 0, enabled: true }]);
 
     render(<StrictMode><RolePage /></StrictMode>);
     fireEvent.click(await screen.findByRole('button', { name: '修改' }));
 
     await waitFor(() => expect(getRoleGrantsApi).toHaveBeenCalledWith(2));
     expect(await screen.findByLabelText('部门')).toBeInTheDocument();
-    await waitFor(() => expect(listDepartmentsApi).toHaveBeenCalled());
+    await waitFor(() => expect(listDepartmentOptionsApi).toHaveBeenCalled());
     await waitFor(() => expect(screen.getByText('研发部')).toBeInTheDocument());
   });
 
   it('shows and saves department selections after choosing custom data scope', async () => {
     listResourceApi.mockResolvedValue([{ id: 2, name: '运维', code: 'ops', dataScope: 1, userCount: 0, enabled: true, isSystem: false }]);
-    listDepartmentsApi.mockResolvedValue([{ id: 3, name: '研发部', parentId: 0, enabled: true }]);
+    listDepartmentOptionsApi.mockResolvedValue([{ id: 3, name: '研发部', parentId: 0, enabled: true }]);
 
     render(<StrictMode><RolePage /></StrictMode>);
     fireEvent.click(await screen.findByRole('button', { name: '授权' }));

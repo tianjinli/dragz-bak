@@ -1,5 +1,4 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const apiMocks = vi.hoisted(() => ({
@@ -23,17 +22,13 @@ const apiMocks = vi.hoisted(() => ({
 const {
   createResourceApi,
   getResourceApi,
-  getRoleGrantsApi,
   listDepartmentsApi,
   listDictionaryValuesApi,
-  listMenusApi,
-  listAssignableMenusApi,
   listPositionsApi,
   listResourceApi,
   listRolesApi,
   listUserTenantsApi,
   resetUserPasswordApi,
-  saveRoleGrantsApi,
   updateResourceApi,
   updateResourceStatusApi,
 } = apiMocks;

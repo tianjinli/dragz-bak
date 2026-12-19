@@ -3,7 +3,9 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -69,11 +71,29 @@ type PlatformPlan struct {
 	Remark       string            `json:"remark"`
 	Enabled      bool              `json:"enabled"`
 	Sort         int               `json:"sort"`
+	Version      int               `json:"version"`
 	CreatedAt    time.Time         `json:"createdAt"`
 	Entitlements []PlanEntitlement `json:"entitlements"`
 	Menus        []uint64          `json:"menus"`
 	Seats        uint64            `json:"seats"`
 	StorageBytes uint64            `json:"storageBytes"`
+}
+
+// PlanVersion is one historical snapshot of a plan, as shown in the version
+// history drawer. Seats and StorageBytes are derived from Entitlements the
+// same way PlatformPlan derives them; old snapshots without menus decode with
+// an empty menu list.
+type PlanVersion struct {
+	ID           uint64            `json:"id"`
+	Version      int               `json:"version"`
+	Code         string            `json:"code"`
+	Name         string            `json:"name"`
+	Entitlements []PlanEntitlement `json:"entitlements"`
+	Menus        []uint64          `json:"menus"`
+	Seats        uint64            `json:"seats"`
+	StorageBytes uint64            `json:"storageBytes"`
+	CreatedAt    time.Time         `json:"createdAt"`
+	Operator     string            `json:"operator"`
 }
 
 // SetPlatformDB installs the pool used for cross-tenant platform work.
@@ -409,18 +429,19 @@ func (r *TenantRepository) ListPlatformPlans(ctx context.Context, keyword string
 				remark    string
 				enabled   bool
 				sort      int
+				version   int
 				createdAt time.Time
 				key       string
 				value     string
 			)
-			if err := rows.Scan(&id, &code, &name, &remark, &enabled, &sort, &createdAt, &key, &value); err != nil {
+			if err := rows.Scan(&id, &code, &name, &remark, &enabled, &sort, &version, &createdAt, &key, &value); err != nil {
 				return err
 			}
 			at, ok := index[id]
 			if !ok {
 				items = append(items, PlatformPlan{
 					ID: id, Code: code, Name: name, Remark: remark,
-					Enabled: enabled, Sort: sort, CreatedAt: createdAt,
+					Enabled: enabled, Sort: sort, Version: version, CreatedAt: createdAt,
 					Entitlements: []PlanEntitlement{},
 				})
 				at = len(items) - 1
@@ -459,6 +480,84 @@ func (r *TenantRepository) ListPlatformPlans(ctx context.Context, keyword string
 		return nil
 	})
 	return items, err
+}
+
+// ListPlanVersions returns the snapshot history of one plan, newest first.
+// A missing plan is ErrNotFound. Old snapshots written before menus joined the
+// snapshot decode with an empty menu list. A legacy plan that never had a
+// catalogue edit may predate the v1 seed: when the history comes back empty,
+// one snapshot is backfilled from the current catalogue (creator 0, since no
+// operator authored it) so the drawer is never blank.
+func (r *TenantRepository) ListPlanVersions(ctx context.Context, planID uint64) ([]PlanVersion, error) {
+	items := []PlanVersion{}
+	err := r.readPlatform(ctx, func(ctx context.Context, tx *Tx) error {
+		var exists int
+		err := tx.QueryRowContext(ctx, sqlQuery("ListPlanVersionsSelectSysPlanExists"), planID).Scan(&exists)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		scan := func() error {
+			rows, err := tx.QueryContext(ctx, sqlQuery("ListPlanVersionsSelectSysPlanVersion"), planID)
+			if err != nil {
+				return err
+			}
+			defer rows.Close()
+			for rows.Next() {
+				var (
+					item     PlanVersion
+					snapshot []byte
+				)
+				if err := rows.Scan(&item.ID, &item.Version, &snapshot, &item.CreatedAt, &item.Operator); err != nil {
+					return err
+				}
+				var parsed planSnapshot
+				if err := json.Unmarshal(snapshot, &parsed); err != nil {
+					// A corrupt snapshot should not hide the rest of the history.
+					parsed = planSnapshot{}
+				}
+				item.Code = parsed.Code
+				item.Name = parsed.Name
+				keys := make([]string, 0, len(parsed.Entitlements))
+				for key := range parsed.Entitlements {
+					keys = append(keys, key)
+				}
+				sort.Strings(keys)
+				item.Entitlements = make([]PlanEntitlement, 0, len(keys))
+				for _, key := range keys {
+					item.Entitlements = append(item.Entitlements, PlanEntitlement{Key: key, Value: parsed.Entitlements[key]})
+				}
+				menus := parsed.Menus
+				if menus == nil {
+					menus = []uint64{}
+				}
+				item.Menus = menus
+				derived := PlatformPlan{Entitlements: item.Entitlements, Menus: item.Menus}
+				fillPlanDerived(&derived)
+				item.Seats = derived.Seats
+				item.StorageBytes = derived.StorageBytes
+				items = append(items, item)
+			}
+			return rows.Err()
+		}
+		if err := scan(); err != nil {
+			return err
+		}
+		if len(items) > 0 {
+			return nil
+		}
+		if _, _, err := planSnapshotForWithActor(ctx, tx, planID, 0); err != nil {
+			return err
+		}
+		items = []PlanVersion{}
+		return scan()
+	})
+	if err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 // PlanWrite is a create or update of one sys_plan row.
@@ -502,13 +601,19 @@ func (r *TenantRepository) CreatePlatformPlan(ctx context.Context, in PlanWrite)
 			return err
 		}
 		if in.Menus != nil {
-			menus := *in.Menus
-			if err := validatePlanMenus(ctx, tx, menus, nil); err != nil {
+			menus, err := validatePlanMenus(ctx, tx, *in.Menus, nil)
+			if err != nil {
 				return err
 			}
 			if err := replacePlanMenus(ctx, tx, id, menus); err != nil {
 				return err
 			}
+		}
+		// Seed the v1 snapshot once the entitlements and menu binding are in
+		// place, so a brand-new plan has a complete history from the start.
+		// planSnapshotFor is idempotent (ON CONFLICT DO NOTHING).
+		if _, _, err := planSnapshotFor(ctx, tx, id); err != nil {
+			return err
 		}
 		item, err = loadPlatformPlan(ctx, tx, id)
 		return err
@@ -534,6 +639,14 @@ func (r *TenantRepository) UpdatePlatformPlan(ctx context.Context, planID uint64
 	}
 	var item PlatformPlan
 	err := r.platformTx(ctx, func(ctx context.Context, tx *Tx) error {
+		var curCode, curName string
+		if err := tx.QueryRowContext(ctx, sqlQuery("UpdatePlatformPlanSelectSysPlanIdentity"), planID).Scan(&curCode, &curName); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return ErrNotFound
+			}
+			return err
+		}
+		identityChanged := in.Code != curCode || in.Name != curName
 		result, err := tx.ExecContext(ctx, sqlQuery("UpdatePlatformPlanUpdateSysPlan"), planID, in.Code, in.Name, remark, enabled, sort, actorID(ctx))
 		if err != nil {
 			return wrapDuplicate(err)
@@ -551,25 +664,29 @@ func (r *TenantRepository) UpdatePlatformPlan(ctx context.Context, planID uint64
 			}
 		}
 		if in.Menus != nil {
-			menus := *in.Menus
 			preserved, err := listPlanMenuIDs(ctx, tx, planID)
 			if err != nil {
 				return err
 			}
-			if err := validatePlanMenus(ctx, tx, menus, preserved); err != nil {
+			menus, err := validatePlanMenus(ctx, tx, *in.Menus, preserved)
+			if err != nil {
 				return err
 			}
 			if err := replacePlanMenus(ctx, tx, planID, menus); err != nil {
 				return err
 			}
 		}
-		if in.ReplaceEntitlements || in.Menus != nil {
-			// The version row is an audit trail only: a plan edit is meant to
-			// reach every tenant already on the plan, so nothing is pinned to
-			// the old snapshot.
+		if identityChanged || in.ReplaceEntitlements || in.Menus != nil {
+			// The version row is an audit trail: a plan edit is meant to reach
+			// every tenant already on the plan, so nothing is pinned to the old
+			// snapshot. A rename is part of the catalogue too — without this
+			// bump the history would keep showing the old name with no trace
+			// of who changed it.
 			if err := bumpPlanVersion(ctx, tx, planID); err != nil {
 				return err
 			}
+		}
+		if in.ReplaceEntitlements || in.Menus != nil {
 			if err := propagatePlan(ctx, tx, planID); err != nil {
 				return err
 			}
@@ -689,7 +806,7 @@ func loadPlatformPlan(ctx context.Context, tx *Tx, planID uint64) (PlatformPlan,
 	)
 	for rows.Next() {
 		var key, value string
-		if err := rows.Scan(&item.ID, &item.Code, &item.Name, &item.Remark, &item.Enabled, &item.Sort, &item.CreatedAt, &key, &value); err != nil {
+		if err := rows.Scan(&item.ID, &item.Code, &item.Name, &item.Remark, &item.Enabled, &item.Sort, &item.Version, &item.CreatedAt, &key, &value); err != nil {
 			return PlatformPlan{}, err
 		}
 		if !found {

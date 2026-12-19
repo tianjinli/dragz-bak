@@ -46,6 +46,16 @@ export const listPositionsApi = (params?: ListQuery) =>
   apiGet<PagedResult<ResourceRecord>>("/system/positions", { params });
 export const listRolesApi = (params?: ListQuery) =>
   apiGet<ResourceRecord[]>("/system/roles", { params });
+// Picker reads for pages whose own buttons do not include the target page's
+// query permission (members picks roles/departments/positions, roles picks
+// departments). Same payloads as the list endpoints above, guarded by AnyOf
+// on the backend so a page never depends on another page's grant.
+export const listDepartmentOptionsApi = () =>
+  apiGet<ResourceRecord[]>("/system/options/departments");
+export const listPositionOptionsApi = (params?: ListQuery) =>
+  apiGet<PagedResult<ResourceRecord>>("/system/options/positions", { params });
+export const listRoleOptionsApi = (params?: ListQuery) =>
+  apiGet<ResourceRecord[]>("/system/options/roles", { params });
 export const getRoleGrantsApi = (id: number) =>
   apiGet<Record<string, unknown>>(`/system/roles/${id}/grants`);
 export const saveRoleGrantsApi = (id: number, data: unknown) =>

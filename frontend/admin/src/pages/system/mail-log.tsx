@@ -114,6 +114,25 @@ export function MailLogPage() {
     </Tag>
   );
 
+  // 状态单元格列表与详情共用：失败原因只藏在帮助图标的提示里，
+  // 两处都不直接展示错误文本。
+  const statusCell = (row: MailLog) => (
+    <Space size={4}>
+      {statusTag(row)}
+      {row.status === 'failed' && row.error ? (
+        <Tooltip title={row.error} trigger={['hover', 'click']}>
+          <span
+            aria-label={t('system.mailLog.error')}
+            className="mail-log-error-hint"
+            role="img"
+          >
+            <CircleHelp aria-hidden size={14} />
+          </span>
+        </Tooltip>
+      ) : null}
+    </Space>
+  );
+
   return (
     <Page>
       <Card className="table-card fit-list">
@@ -197,22 +216,7 @@ export function MailLogPage() {
                 title: t('common.status'),
                 dataIndex: 'status',
                 width: 110,
-                render: (value: string, row: MailLog) => (
-                  <Space size={4}>
-                    {statusTag(row)}
-                    {value === 'failed' && row.error ? (
-                      <Tooltip title={row.error}>
-                        <span
-                          aria-label={t('system.mailLog.error')}
-                          className="mail-log-error-hint"
-                          role="img"
-                        >
-                          <CircleHelp aria-hidden size={14} />
-                        </span>
-                      </Tooltip>
-                    ) : null}
-                  </Space>
-                ),
+                render: (_value: string, row: MailLog) => statusCell(row),
               },
               {
                 title: t('system.mailLog.sentAt'),
@@ -262,7 +266,7 @@ export function MailLogPage() {
       <MailLogDetailDrawer
         row={detail}
         sourceLabel={detail ? sourceLabel(detail) : '—'}
-        statusTag={detail ? statusTag(detail) : null}
+        status={detail ? statusCell(detail) : null}
         onClose={() => setDetail(null)}
       />
     </Page>
@@ -271,17 +275,18 @@ export function MailLogPage() {
 
 /**
  * Detail drawer behind the row view action. The list stays lean: the full
- * content preview and the error message only appear here.
+ * content preview only appears here. Status uses the same cell as the list,
+ * including the help icon that hides the failure reason in a tooltip.
  */
 function MailLogDetailDrawer({
   row,
   sourceLabel,
-  statusTag,
+  status,
   onClose,
 }: {
   row: MailLog | null;
   sourceLabel: string;
-  statusTag: ReactNode;
+  status: ReactNode;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -319,12 +324,7 @@ function MailLogDetailDrawer({
               </Descriptions.Item>
             ) : null}
             <Descriptions.Item label={t('common.status')}>
-              <Space size={4}>
-                {statusTag}
-                {row.status === 'failed' && row.error ? (
-                  <Typography.Text type="danger">{row.error}</Typography.Text>
-                ) : null}
-              </Space>
+              {status}
             </Descriptions.Item>
             <Descriptions.Item label={t('system.mailLog.sentAt')}>
               {row.sentAt ? formatDateTime(row.sentAt) : '—'}

@@ -249,6 +249,27 @@ func TestSyncPermissionMenusRevivesRetiredButtonsAgainstPostgres(t *testing.T) {
 		t.Fatalf("split button inherited %d plan grants, want 1", planGranted)
 	}
 
+	// Retiring the source button prunes its plan binding while leaving role
+	// grants for revival. A stale sys_plan_menu row would otherwise make the
+	// next plan edit fail validation with ErrPlanMenuInvalid.
+	if err := sync([]menuperm.Button{split}); err != nil {
+		t.Fatalf("retire source sync: %v", err)
+	}
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM sys_plan_menu WHERE plan_id = 1 AND menu_id = $1`, firstID).Scan(&planGranted); err != nil {
+		t.Fatalf("count retired plan binding: %v", err)
+	}
+	if planGranted != 0 {
+		t.Fatalf("retired button kept %d plan bindings, want 0", planGranted)
+	}
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM sys_plan_menu WHERE plan_id = 1 AND menu_id = $1`, splitID).Scan(&planGranted); err != nil {
+		t.Fatalf("count split plan binding after retire: %v", err)
+	}
+	if planGranted != 1 {
+		t.Fatalf("split button lost its plan binding after retiring the source (count=%d)", planGranted)
+	}
+
 	// Revoking an inherited grant and re-syncing must not re-grant it: the
 	// copy runs on INSERT only.
 	if _, err := tx.ExecContext(ctx,

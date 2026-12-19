@@ -27,7 +27,7 @@ describe('preset-labels', () => {
     expect(dictTypeLabel('missing_type', '未知类型', true)).toBe('未知类型');
     expect(dictItemLabel('user_sex', 'missing_value', '未知项', true)).toBe('未知项');
     expect(presetLabel('menu.not_a_menu', '兜底')).toBe('兜底');
-    expect(menuLabel('dashboard', '工作台')).toBe('Workbench');
+    expect(menuLabel('dashboard', '工作台')).toBe('Dashboard');
   });
 
   it('falls back to stored Chinese when the interface is Chinese', () => {

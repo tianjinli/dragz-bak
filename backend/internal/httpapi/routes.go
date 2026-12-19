@@ -186,7 +186,7 @@ func Routes() []plugin.Route {
 		{Method: http.MethodPut, Path: "/api/system/jobs/:id", Platform: true, Permission: "system:job:update", Handler: updateJobHandler},
 		{Method: http.MethodDelete, Path: "/api/system/jobs/:id", Platform: true, Permission: "system:job:delete", Handler: deleteJobHandler},
 		{Method: http.MethodPost, Path: "/api/system/jobs/:id/run", Platform: true, Permission: "system:job:run", Handler: runJobHandler},
-		{Method: http.MethodGet, Path: "/api/system/jobs/:id/logs", Platform: true, Permission: "system:job:logs", Handler: listJobLogsHandler},
+		{Method: http.MethodGet, Path: "/api/system/jobs/:id/logs", Platform: true, Permission: "system:job-log:query", MenuCode: "system_job_log", Handler: listJobLogsHandler},
 
 		// ---- plugin center ----
 		// Appended at the end on purpose: routes.golden stays append-only.
@@ -260,10 +260,15 @@ func Routes() []plugin.Route {
 		{Method: http.MethodGet, Path: "/api/tenant/members", Permission: "system:member:query", MenuCode: "system_member", Handler: listMembersHandler},
 		{Method: http.MethodPut, Path: "/api/tenant/members/:id", Permission: "system:member:update", MenuCode: "system_member", Handler: updateMemberHandler},
 		{Method: http.MethodDelete, Path: "/api/tenant/members/:id", Permission: "system:member:delete", MenuCode: "system_member", Handler: removeMemberHandler},
-		{Method: http.MethodGet, Path: "/api/tenant/invites", Permission: "system:member:invite:query", MenuCode: "system_member", Handler: listInvitesHandler},
+		// 邀请记录 (system_invite) is its own audit page under 运维审计, so its
+		// list/revoke APIs carry their own buttons; issuing an invitation
+		// (create + candidates) stays on 成员管理 (system_member).
+		{Method: http.MethodGet, Path: "/api/tenant/invites", Permission: "system:invite:query", MenuCode: "system_invite", Handler: listInvitesHandler},
 		{Method: http.MethodGet, Path: "/api/tenant/invite-candidates", Permission: "system:member:invite", MenuCode: "system_member", Handler: listInviteCandidatesHandler},
 		{Method: http.MethodPost, Path: "/api/tenant/invites", Permission: "system:member:invite:create", MenuCode: "system_member", AuditAction: "invite", Handler: createInviteHandler},
-		{Method: http.MethodDelete, Path: "/api/tenant/invites/:id", Permission: "system:member:invite:delete", MenuCode: "system_member", AuditAction: "delete", Handler: deleteInviteHandler},
+		// AuditModule stays system.member: invitations are still a member-domain
+		// resource even though the record page lives under 运维审计.
+		{Method: http.MethodDelete, Path: "/api/tenant/invites/:id", Permission: "system:invite:delete", MenuCode: "system_invite", AuditModule: "system.member", AuditAction: "delete", Handler: deleteInviteHandler},
 
 		// Console edit of the tenant's own fields. Code and slug have their own
 		// endpoints; this one is name and remark.
@@ -309,6 +314,24 @@ func Routes() []plugin.Route {
 		{Method: http.MethodPost, Path: "/api/system/mail-templates/:code/reset", Platform: true, Permission: "system:mail-template:reset", MenuCode: "system_config_mail_template", AuditModule: "system.mail_template", AuditAction: "reset", Handler: resetMailTemplateHandler},
 		{Method: http.MethodPost, Path: "/api/system/mail-templates/:code/preview", Platform: true, Permission: "system:mail-template:preview", MenuCode: "system_config_mail_template", Handler: previewMailTemplateHandler},
 		{Method: http.MethodPost, Path: "/api/system/mail-templates/:code/test", Platform: true, Permission: "system:mail-template:test", RateLimit: 5, MenuCode: "system_config_mail_template", AuditModule: "system.mail_template", AuditAction: "execute", Handler: testMailTemplateHandler},
+		// Plan version history (audit snapshots). Appended at the end so
+		// routes.golden stays append-only; reuses platform:plan:query so no new
+		// menu button is created.
+		{Method: http.MethodGet, Path: "/api/platform/plans/:id/versions", Platform: true, Permission: "platform:plan:query", MenuCode: "platform_plans", Handler: listPlatformPlanVersionsHandler},
+
+		// ---- picker options (cross-page reads) ----
+		// Pages render pickers fed by another page's list endpoint (members
+		// picks roles/departments/positions, roles picks departments,
+		// departments picks leader candidates from members). Those callers
+		// hold the owning page's buttons, not the target page's query button,
+		// so each option endpoint accepts every button whose screen reads it.
+		// Appended after every code above has been declared: menuperm keys a
+		// button's method/path on its first declaration, so these shared reads
+		// never move an existing button onto a picker route.
+		{Method: http.MethodGet, Path: "/api/system/options/departments", AnyOf: []string{"system:department:query", "system:role:query", "system:role:update", "system:role:grant", "system:role:grants", "system:member:query", "system:member:invite", "system:member:update"}, Handler: listDepartmentsHandler},
+		{Method: http.MethodGet, Path: "/api/system/options/positions", AnyOf: []string{"system:position:query", "system:member:query", "system:member:invite", "system:member:update"}, Handler: listPositionsHandler},
+		{Method: http.MethodGet, Path: "/api/system/options/roles", AnyOf: []string{"system:role:query", "system:member:query", "system:member:invite", "system:member:update"}, Handler: listRolesHandler},
+		{Method: http.MethodGet, Path: "/api/tenant/options/members", AnyOf: []string{"system:member:query", "system:department:query", "system:department:create", "system:department:update"}, Handler: listMembersHandler},
 	}
 }
 

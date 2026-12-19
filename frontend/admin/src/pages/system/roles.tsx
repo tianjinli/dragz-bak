@@ -24,7 +24,7 @@ import {
 import {
   getRoleGrantsApi,
   listAssignableMenusApi,
-  listDepartmentsApi,
+  listDepartmentOptionsApi,
   listMenusApi,
   saveRoleGrantsApi,
   type ResourceRecord,
@@ -46,7 +46,6 @@ import { iconNode } from "@/router/menu-utils";
 import {
   buildMenuTree,
   menuTreeExpandableKeys,
-  menuTreeNumericKeys,
   type MenuTreeNode,
 } from "@/utils/menuTree";
 import i18n from "@/i18n";
@@ -235,7 +234,6 @@ function RoleGrantTree({
     [treeData],
   );
   const expanded = expandedKeys ?? expandableKeys;
-  const allKeys = useMemo(() => menuTreeNumericKeys(treeData), [treeData]);
   // Select-all only toggles checkable nodes so grandfathered/disabled rows are
   // neither force-checked nor wiped when the operator clears the tree.
   const checkableKeys = useMemo(() => {
@@ -377,7 +375,7 @@ function roleFields(): FieldConfig[] {
             .map(Number)
             .filter((id) => Number.isFinite(id) && id > 0),
         );
-        return selectableTreeRows(await listDepartmentsApi(), keep).map(
+        return selectableTreeRows(await listDepartmentOptionsApi(), keep).map(
           ({ row: item, disabled }) => ({
             label: `${String(item.name)}${disabled ? ` · ${i18n.t("common.disabledOption")}` : ""}`,
             parentId: Number(item.parentId || 0),
@@ -433,7 +431,7 @@ export function RolePage() {
       getRoleGrantsApi(row.id),
       listMenusApi(),
       listAssignableMenusApi(),
-      listDepartmentsApi(),
+      listDepartmentOptionsApi(),
     ]);
     const currentMenuIds = Array.isArray(value?.menuIds)
       ? value.menuIds.map((id) => Number(id))

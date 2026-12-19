@@ -3,6 +3,8 @@ import {
   Button,
   Card,
   Checkbox,
+  Descriptions,
+  Drawer,
   Form,
   Input,
   InputNumber,
@@ -15,14 +17,27 @@ import {
   Tree as AntTree,
   message,
 } from "antd";
-import { FoldVertical, Pencil, Plus, RotateCcw, Search, UnfoldVertical } from "lucide-react";
+import {
+  ArrowLeft,
+  CircleAlert,
+  Eye,
+  FoldVertical,
+  History,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Search,
+  UnfoldVertical,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   createPlan,
+  listPlanVersions,
   listPlans,
   updatePlan,
   updatePlanEnabled,
   type PlanEntitlement,
+  type PlanVersion,
   type PlanWrite,
   type PlatformPlan,
 } from "@/api/platform";
@@ -144,6 +159,7 @@ function PlanCatalog() {
   const [pending, setPending] = useState<string>();
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<PlatformPlan>();
+  const [versionPlan, setVersionPlan] = useState<PlatformPlan>();
   const [keywordDraft, setKeywordDraft] = useState("");
   const [enabledDraft, setEnabledDraft] = useState<boolean>();
   const [keywordFilter, setKeywordFilter] = useState("");
@@ -196,9 +212,22 @@ function PlanCatalog() {
     [menus, assignableMenuIds, currentPlanMenuIds],
   );
   const pickerMenuIds = assignableMenuIds;
+  // A retired menu is absent from the catalog (its row is soft deleted), while
+  // a disabled menu is still present there. Only the latter is grandfathered:
+  // keeping a retired id would submit a menu the API rejects as nonexistent.
+  const catalogMenuIds = useMemo(
+    () => new Set(menus.map((menu) => Number(menu.id))),
+    [menus],
+  );
+  const excludedMenuIds = useMemo(() => platformMenuIds(menus), [menus]);
   const preservedPlanMenuIds = useMemo(
-    () => new Set(currentPlanMenuIds),
-    [currentPlanMenuIds],
+    () =>
+      new Set(
+        currentPlanMenuIds.filter(
+          (id) => catalogMenuIds.has(id) && !excludedMenuIds.has(id),
+        ),
+      ),
+    [currentPlanMenuIds, catalogMenuIds, excludedMenuIds],
   );
   /**
    * Keep assignable selections and already-bound rows (grandfathered when the
@@ -450,6 +479,12 @@ function PlanCatalog() {
               { title: t("platform.planName"), dataIndex: "name", width: 180 },
               { title: t("platform.planCode"), dataIndex: "code", width: 140 },
               {
+                title: t("platform.planVersion"),
+                dataIndex: "version",
+                width: 80,
+                render: (value: number | undefined) => (value ? `v${value}` : "—"),
+              },
+              {
                 title: t("platform.seats"),
                 dataIndex: "seats",
                 width: 120,
@@ -501,6 +536,11 @@ function PlanCatalog() {
                         icon: <Pencil size={16} />,
                         label: t("common.edit"),
                         onClick: () => setEditing(row),
+                      },
+                      {
+                        icon: <History size={16} />,
+                        label: t("platform.planVersionHistory"),
+                        onClick: () => setVersionPlan(row),
                       },
                     ]}
                   />
@@ -564,6 +604,12 @@ function PlanCatalog() {
           <PlanFields requiredKeys={requiredMenuIds} treeData={treeData} />
         </Form>
       </FormDrawer>
+
+      <PlanVersionDrawer
+        plan={versionPlan}
+        menus={menus}
+        onClose={() => setVersionPlan(undefined)}
+      />
     </Page>
   );
 }
@@ -878,3 +924,357 @@ function PlanMenuTree({
   );
 }
 
+
+/**
+ * Version history drawer: one row per catalog snapshot, newest first. Old
+ * snapshots predate menu capture and carry no menus; they render an empty
+ * menu section rather than a stale or invented binding.
+ */
+function PlanVersionDrawer({
+  plan,
+  menus,
+  onClose,
+}: {
+  menus: ResourceRecord[];
+  onClose: () => void;
+  plan: PlatformPlan | undefined;
+}) {
+  const { t } = useTranslation();
+  const [versions, setVersions] = useState<PlanVersion[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [detail, setDetail] = useState<PlanVersion | null>(null);
+  const [pageSize, setPageSize] = useState(20);
+  const planId = plan?.id;
+
+  useEffect(() => {
+    setDetail(null);
+    if (!planId) {
+      setVersions([]);
+      setLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    setVersions([]);
+    listPlanVersions(planId)
+      .then((items) => {
+        if (!cancelled) setVersions(items ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setVersions([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [planId]);
+
+  return (
+    <Drawer
+      className={`plan-version-drawer${detail ? "" : " version-list-drawer"}`}
+      destroyOnHidden
+      extra={
+        detail ? (
+          <Tooltip title={t("platform.planVersionBack")}>
+            <Button
+              aria-label={t("platform.planVersionBack")}
+              icon={<ArrowLeft size={16} />}
+              onClick={() => setDetail(null)}
+            />
+          </Tooltip>
+        ) : null
+      }
+      open={!!plan}
+      title={
+        plan
+          ? `${detail ? t("platform.planVersionDetail") : t("platform.planVersionHistory")} · ${plan.name}`
+          : t("platform.planVersionHistory")
+      }
+      width={720}
+      onClose={onClose}
+    >
+      {detail ? (
+        <PlanVersionDetail version={detail} menus={menus} />
+      ) : (
+        <div className="list-table-main-wrapper fit-list">
+          <TablePanel<PlanVersion>
+            className="list-page-table version-list-table"
+              bordered
+              sticky
+              scroll={{ x: "max-content" }}
+              rowKey="id"
+              loading={loading}
+              pagination={{
+                pageSize,
+                // Keep the size changer visible even with a single page,
+                // otherwise picking 100 per page hides the control that could
+                // switch back to a smaller page size.
+                hideOnSinglePage: false,
+                showSizeChanger: true,
+                showTotal: (total) => t("common.total", { count: total }),
+                onShowSizeChange: (_current, size) => setPageSize(size),
+              }}
+              dataSource={versions}
+              columns={normalizeListColumns<PlanVersion>([
+                {
+                  title: t("platform.planVersion"),
+                  dataIndex: "version",
+                  width: 100,
+                  render: (value: number) => `v${value}`,
+                },
+                { title: t("platform.planName"), dataIndex: "name" },
+                {
+                  title: t("platform.planVersionOperator"),
+                  dataIndex: "operator",
+                  width: 140,
+                },
+                {
+                  title: t("common.createdAt"),
+                  dataIndex: "createdAt",
+                  width: 180,
+                },
+                {
+                  title: t("common.actions"),
+                  key: "actions",
+                  width: actionColumnWidth(1),
+                  ellipsis: false,
+                  render: (_value: unknown, row: PlanVersion) => (
+                    <TableActionGroup
+                      actions={[
+                        {
+                          icon: <Eye size={16} />,
+                          label: t("platform.planVersionView"),
+                          onClick: () => setDetail(row),
+                        },
+                      ]}
+                    />
+                  ),
+                },
+              ])}
+            />
+        </div>
+      )}
+    </Drawer>
+  );
+}
+
+/** Synthetic root that groups snapshot rows whose parent is not part of the snapshot. */
+const UNGROUPED_MENU_KEY = -1;
+
+/**
+ * Read-only snapshot tree. The snapshot is the authoritative menu set, so the
+ * shape is derived from the bound rows only: a directory/page whose parent is
+ * missing stays at the root, while buttons that lost their owning page (or
+ * rows stuck in a parent cycle) are collected under "ungrouped" instead of
+ * being silently promoted to top-level entries. Retired ids are listed below
+ * the tree so the operator can tell them apart from live bindings.
+ */
+function PlanVersionDetail({
+  version,
+  menus,
+}: {
+  menus: ResourceRecord[];
+  version: PlanVersion;
+}) {
+  const { t } = useTranslation();
+  const otherQuotas = version.entitlements.filter(
+    (item) => item.key.startsWith("quota.") && !RESERVED_QUOTA_KEYS.has(item.key),
+  );
+
+  const { presentRows, retiredIds, attachedRows, orphanRows } = useMemo(() => {
+    const menuById = new Map(menus.map((menu) => [Number(menu.id), menu]));
+    const seen = new Set<number>();
+    const bound = new Set<number>();
+    const retired: number[] = [];
+    for (const raw of version.menus ?? []) {
+      const id = Number(raw);
+      if (!Number.isFinite(id) || seen.has(id)) continue;
+      seen.add(id);
+      if (menuById.has(id)) bound.add(id);
+      else retired.push(id);
+    }
+    // Walk the catalog, not the snapshot: rows keep the same order and
+    // hierarchy the edit form's picker shows.
+    const present = menus.filter((menu) => bound.has(Number(menu.id)));
+    const presentIds = new Set(present.map((menu) => Number(menu.id)));
+    const childrenByParent = new Map<number, number[]>();
+    for (const menu of present) {
+      const parentId = Number(menu.parentId || 0);
+      childrenByParent.set(parentId, [...(childrenByParent.get(parentId) ?? []), Number(menu.id)]);
+    }
+    // Reachability starts at non-button roots only: a button is never a root,
+    // so one whose page is absent from the snapshot falls into the orphan set.
+    const reachable = new Set<number>();
+    const stack = present
+      .filter((menu) => {
+        if (String(menu.type) === "button") return false;
+        const parentId = Number(menu.parentId || 0);
+        return parentId === 0 || !presentIds.has(parentId);
+      })
+      .map((menu) => Number(menu.id));
+    while (stack.length) {
+      const id = stack.pop() as number;
+      if (reachable.has(id)) continue;
+      reachable.add(id);
+      for (const childId of childrenByParent.get(id) ?? []) stack.push(childId);
+    }
+    return {
+      presentRows: present,
+      retiredIds: retired,
+      attachedRows: present.filter((menu) => reachable.has(Number(menu.id))),
+      orphanRows: present.filter((menu) => !reachable.has(Number(menu.id))),
+    };
+  }, [version.menus, menus]);
+
+  const renderMenuTitle = (menu: ResourceRecord) => {
+    const icon = String(menu.icon || "");
+    const code = String(menu.code ?? "");
+    const name = String(menu.name ?? "");
+    const isButton = String(menu.type) === "button";
+    const label = isButton ? permLabel(code, name) : menuLabel(code, name);
+    return (
+      <span className="role-grant-tree-title">
+        {icon ? iconNode(icon) : null}
+        <span>{label}</span>
+        {isButton ? (
+          <Tag className="role-grant-tree-button">{t("system.users.button")}</Tag>
+        ) : null}
+        {isButton ? <span className="role-grant-tree-code">{code}</span> : null}
+      </span>
+    );
+  };
+
+  const treeData = useMemo(() => {
+    const mainTree = buildMenuTree(reparentOrphanRows(attachedRows), {
+      title: renderMenuTitle,
+    });
+    const orphanTree = buildMenuTree(reparentOrphanRows(orphanRows), {
+      title: renderMenuTitle,
+    });
+    if (orphanTree.length === 0) return mainTree;
+    return [
+      ...mainTree,
+      {
+        key: UNGROUPED_MENU_KEY,
+        title: (
+          <span className="role-grant-tree-title">
+            <span className="plan-version-group-label">
+              {t("platform.planVersionMenuUngrouped")}
+            </span>
+          </span>
+        ),
+        children: orphanTree,
+      },
+    ];
+    // renderMenuTitle is a pure function of `t`; listing the inputs keeps the
+    // memo honest without depending on its identity.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attachedRows, orphanRows, t]);
+
+  const expandableKeys = useMemo(() => menuTreeExpandableKeys(treeData), [treeData]);
+  const [expandedKeys, setExpandedKeys] = useState<number[]>([]);
+  const allExpanded =
+    expandableKeys.length > 0 && expandableKeys.every((key) => expandedKeys.includes(key));
+  const pageCount = presentRows.filter((menu) => String(menu.type) === "page").length;
+  const buttonCount = presentRows.filter((menu) => String(menu.type) === "button").length;
+  const hasMenus = presentRows.length > 0 || retiredIds.length > 0;
+
+  return (
+    <Space orientation="vertical" size={16} style={{ width: "100%" }}>
+      <Descriptions column={1} bordered size="small">
+        <Descriptions.Item label={t("platform.planVersion")}>
+          v{version.version}
+        </Descriptions.Item>
+        <Descriptions.Item label={t("platform.planName")}>
+          {version.name || "—"}
+        </Descriptions.Item>
+        <Descriptions.Item label={t("platform.planVersionOperator")}>
+          {version.operator || "—"}
+        </Descriptions.Item>
+        <Descriptions.Item label={t("common.createdAt")}>
+          {version.createdAt ? formatDateTime(version.createdAt) : "—"}
+        </Descriptions.Item>
+      </Descriptions>
+      <div>
+        <div className="plan-version-section-title">{t("platform.planVersionQuotas")}</div>
+        <div className="plan-version-quota-tiles">
+          <div className="plan-version-quota-tile">
+            <span className="plan-version-quota-label">{t("platform.seats")}</span>
+            <span className="plan-version-quota-value">
+              {limitText(version.seats ?? 0, t("platform.unlimited"))}
+            </span>
+          </div>
+          <div className="plan-version-quota-tile">
+            <span className="plan-version-quota-label">{t("platform.storage")}</span>
+            <span className="plan-version-quota-value">
+              {storageText(version.storageBytes ?? 0, t("platform.unlimited"))}
+            </span>
+          </div>
+        </div>
+        {otherQuotas.length > 0 ? (
+          <div className="plan-version-quota-extra">
+            {otherQuotas.map((item) => (
+              <div key={item.key} className="plan-version-quota-row">
+                <span className="plan-version-quota-key">{item.key}</span>
+                <span>{item.value}</span>
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </div>
+      <div>
+        <div className="plan-version-section-head">
+          <span className="plan-version-section-title">{t("platform.planVersionMenus")}</span>
+          {hasMenus ? (
+            <span className="plan-version-menu-tools">
+              <span className="plan-version-menu-count">
+                {t("platform.planVersionMenuSummary", {
+                  pages: pageCount,
+                  buttons: buttonCount,
+                })}
+              </span>
+              {expandableKeys.length > 0 ? (
+                <Button
+                  type="link"
+                  size="small"
+                  icon={allExpanded ? <FoldVertical size={14} /> : <UnfoldVertical size={14} />}
+                  onClick={() => setExpandedKeys(allExpanded ? [] : expandableKeys)}
+                >
+                  {allExpanded ? t("common.collapse") : t("common.expand")}
+                </Button>
+              ) : null}
+            </span>
+          ) : null}
+        </div>
+        {!hasMenus ? (
+          <div className="plan-version-empty">{t("platform.planVersionMenusEmpty")}</div>
+        ) : (
+          <div className="menu-bound-tree">
+            {treeData.length > 0 ? (
+              <AntTree
+                blockNode
+                selectable={false}
+                expandedKeys={expandedKeys}
+                treeData={treeData}
+                onExpand={(keys) => setExpandedKeys(keys.map((key) => Number(key)))}
+              />
+            ) : null}
+            {retiredIds.map((id) => (
+              <div key={`retired-${id}`} className="plan-version-menu-retired">
+                <span className="role-grant-tree-title">
+                  <CircleAlert aria-hidden size={15} />
+                  <span className="plan-version-retired-label">#{id}</span>
+                  <Tag className="role-grant-tree-button">
+                    {t("platform.planVersionMenuRetired")}
+                  </Tag>
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </Space>
+  );
+}

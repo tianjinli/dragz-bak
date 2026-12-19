@@ -29,7 +29,6 @@ const DAYJS_LOCALES: Record<LocaleCode, string> = {
  * while keeping range start/end hints that distinguish the two sides.
  */
 function withoutSelectPlaceholders(locale: Locale): Locale {
-  const dateLang = locale.DatePicker?.lang;
   const timeLocale = locale.TimePicker ?? locale.DatePicker?.timePickerLocale;
   return {
     ...locale,

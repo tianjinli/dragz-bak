@@ -163,6 +163,9 @@ export const acceptInvite = (token: string) =>
 
 export const listMembers = () => apiGet<Member[]>('/tenant/members');
 
+/** Picker read of tenant members for pages whose buttons do not include system:member:query (department leader picker). */
+export const listMemberOptions = () => apiGet<Member[]>('/tenant/options/members');
+
 export const updateMember = (userId: number, data: MemberUpdate) =>
   apiPut<{ success: boolean }>(`/tenant/members/${userId}`, data);
 

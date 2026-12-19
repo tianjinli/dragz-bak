@@ -992,6 +992,11 @@ func (r *AuthRepository) DeleteMenu(ctx context.Context, menuID uint64) error {
 	if err := q.DeleteRoleMenusByMenu(ctx, menuID); err != nil {
 		return err
 	}
+	// Plan bindings must only name live menus; a soft-deleted menu left in
+	// sys_plan_menu makes the next plan edit fail validation.
+	if _, err := tx.ExecContext(ctx, sqlQuery("pruneStalePlanMenusDeleteSysPlanMenu")); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 

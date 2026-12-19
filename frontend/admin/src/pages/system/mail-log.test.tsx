@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MailLog } from '@/api/system';
@@ -155,6 +155,43 @@ describe('MailLogPage', () => {
     fireEvent.click(viewButtons[0]);
     expect(await screen.findByText('邮件详情')).toBeInTheDocument();
     expect(await screen.findByText('您已被邀请加入 Dragz，请点击下方链接接受邀请。')).toBeInTheDocument();
+  });
+
+  it('mirrors the list status cell in the detail drawer without exposing the error inline', async () => {
+    apiMocks.listMailLogsApi.mockResolvedValue({
+      items: [
+        {
+          id: 20,
+          tenantId: 0,
+          mailConfigId: 0,
+          mailConfigName: '',
+          source: 'test',
+          recipient: 'ops@example.com',
+          subject: '邮件配置测试',
+          content: '这是一封来自 Dragz 管理后台的测试邮件。',
+          status: 'failed',
+          error: 'dial tcp 465: connection refused',
+          createdAt: '2026-12-05T01:10:00Z',
+          sentAt: '2026-12-05T01:09:58Z',
+        },
+      ],
+      total: 1,
+      page: 1,
+      pageSize: 20,
+    });
+
+    render(<MailLogPage />);
+    expect(await screen.findByText('ops@example.com')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '查看详情' }));
+    const drawer = await screen.findByRole('dialog');
+    // 详情里的状态标签与列表同款（同色 Tag），失败原因不再直接铺红字。
+    expect(within(drawer).getByText('发送失败')).toHaveClass('ant-tag-red');
+    expect(within(drawer).queryByText('dial tcp 465: connection refused')).not.toBeInTheDocument();
+
+    const hint = within(drawer).getByLabelText('错误信息');
+    fireEvent.mouseEnter(hint);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('dial tcp 465: connection refused');
   });
 
   it('renders legacy rows without send time as em dashes', async () => {

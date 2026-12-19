@@ -127,7 +127,7 @@ func syncPluginMenus(ctx context.Context, tx *Tx, pluginIDs []string, ordered []
 	if err := retireUndeclared(ctx, tx, pluginIDs, ordered); err != nil {
 		return err
 	}
-	return nil
+	return pruneStalePlanMenus(ctx, tx)
 }
 
 // retireUndeclared soft deletes the live menus a plugin owns but no longer

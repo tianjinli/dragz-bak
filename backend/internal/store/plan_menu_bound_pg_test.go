@@ -132,11 +132,11 @@ func TestValidatePlanMenusRejectsPlatformConsole(t *testing.T) {
 
 	setupPlanBoundProbe(t, ctx, tx)
 
-	if err := validatePlanMenus(ctx, tx, []uint64{5}, nil); err != nil {
+	if _, err := validatePlanMenus(ctx, tx, []uint64{5}, nil); err != nil {
 		t.Fatalf("tenant page refused: %v", err)
 	}
 	for _, id := range []uint64{1, 2, 3} {
-		err := validatePlanMenus(ctx, tx, []uint64{id}, nil)
+		_, err := validatePlanMenus(ctx, tx, []uint64{id}, nil)
 		if !errors.Is(err, ErrPlanMenuPlatform) {
 			t.Fatalf("menu %d: err = %v, want ErrPlanMenuPlatform", id, err)
 		}

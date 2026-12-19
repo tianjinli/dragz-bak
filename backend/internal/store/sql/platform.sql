@@ -78,7 +78,7 @@ SET enabled = $2::boolean,
 WHERE id = $1 AND deleted_at IS NULL
 
 -- name: ListPlatformPlansSelectSysPlan
-SELECT p.id, p.code, p.name, p.remark, p.enabled, p.sort, p.created_at,
+SELECT p.id, p.code, p.name, p.remark, p.enabled, p.sort, p.version, p.created_at,
        COALESCE(e.entitlement_key, ''), COALESCE(e.entitlement_value, '')
 FROM sys_plan p
 LEFT JOIN sys_plan_entitlement e ON e.plan_id = p.id
@@ -92,6 +92,9 @@ SELECT plan_id, menu_id FROM sys_plan_menu ORDER BY plan_id, menu_id
 INSERT INTO sys_plan (code, name, remark, enabled, sort, created_by, updated_by)
 VALUES ($1, $2, $3, $4, $5, $6, $6)
 RETURNING id
+
+-- name: UpdatePlatformPlanSelectSysPlanIdentity
+SELECT code, name FROM sys_plan WHERE id = $1
 
 -- name: UpdatePlatformPlanUpdateSysPlan
 UPDATE sys_plan
@@ -182,7 +185,7 @@ SET entitlement_value = EXCLUDED.entitlement_value, updated_at = NOW(),
   updated_by = EXCLUDED.updated_by
 
 -- name: loadPlatformPlanSelectSysPlan
-SELECT p.id, p.code, p.name, p.remark, p.enabled, p.sort, p.created_at,
+SELECT p.id, p.code, p.name, p.remark, p.enabled, p.sort, p.version, p.created_at,
        COALESCE(e.entitlement_key, ''), COALESCE(e.entitlement_value, '')
 FROM sys_plan p
 LEFT JOIN sys_plan_entitlement e ON e.plan_id = p.id
@@ -215,4 +218,15 @@ INSERT INTO sys_tenant_impersonation
   (tenant_id, actor_user_id, target_user_id, reason, expires_at, created_by)
 VALUES ($1, $2, $2, $3, $4, $2)
 RETURNING id
+
+-- name: ListPlanVersionsSelectSysPlanExists
+SELECT 1 FROM sys_plan WHERE id = $1
+
+-- name: ListPlanVersionsSelectSysPlanVersion
+SELECT v.id, v.version, v.snapshot, v.created_at,
+       COALESCE(NULLIF(u.nickname, ''), u.username, '')
+FROM sys_plan_version v
+LEFT JOIN sys_user u ON u.id = v.created_by
+WHERE v.plan_id = $1
+ORDER BY v.version DESC
 

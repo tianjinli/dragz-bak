@@ -43,6 +43,10 @@ func TestName(t *testing.T) {
 		"system:config:storage":       "存储配置",
 		"system:config:mail":          "邮件配置",
 		"system:plugin:query":         "查询插件",
+		// 邀请记录 / 执行日志 own their pages' buttons since the split.
+		"system:invite:query":  "查询邀请记录",
+		"system:invite:delete": "删除邀请记录",
+		"system:job-log:query": "查询执行日志",
 		// Unknown segments fall back to the raw code so the UI never shows
 		// an empty row.
 		"unknown:thing:create": "unknown:thing:create",

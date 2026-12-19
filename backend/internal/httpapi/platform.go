@@ -272,6 +272,30 @@ func listPlatformPlansHandler(ctx *app.Context) http.HandlerFunc {
 	}
 }
 
+func listPlatformPlanVersionsHandler(ctx *app.Context) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, validID := pathID(r)
+		if !validID {
+			fail(w, r, http.StatusBadRequest, apierrors.CodeValidation, "errors.validation")
+			return
+		}
+		if ctx.Tenants == nil {
+			fail(w, r, http.StatusInternalServerError, apierrors.CodeInternal, "errors.internal")
+			return
+		}
+		items, err := ctx.Tenants.ListPlanVersions(r.Context(), id)
+		if errors.Is(err, store.ErrNotFound) {
+			fail(w, r, http.StatusNotFound, apierrors.CodeNotFound, "errors.plan_not_found")
+			return
+		}
+		if err != nil {
+			fail(w, r, http.StatusInternalServerError, apierrors.CodeInternal, "errors.internal")
+			return
+		}
+		ok(w, r, items)
+	}
+}
+
 func updatePlatformSubscriptionHandler(ctx *app.Context) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, valid := pathID(r)

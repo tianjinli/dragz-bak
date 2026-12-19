@@ -104,7 +104,11 @@ export function PluginPage() {
     }
   };
 
-  const uninstall = async (row: PluginRecord) => {
+  // Returns whether the call succeeded so the caller can decide whether to
+  // dismiss the modal. Uninstall is destructive (drops tables, no backup), so
+  // the modal must stay open on failure: the interceptor has already shown the
+  // localized error, and keeping the typed id lets the user retry immediately.
+  const uninstall = async (row: PluginRecord): Promise<boolean> => {
     setPending(row.id);
     try {
       await uninstallPluginApi(row.id);
@@ -120,8 +124,10 @@ export function PluginPage() {
       void message.success(t("system.plugins.uninstalled"));
       await load();
       refreshAccess();
+      return true;
     } catch {
       await load();
+      return false;
     } finally {
       setPending(undefined);
     }
@@ -259,9 +265,16 @@ export function PluginPage() {
           disabled: uninstallConfirm.trim() !== uninstallTarget?.id,
         }}
         cancelText={t("common.cancel")}
-        confirmLoading={pending === uninstallTarget?.id}
-        onOk={() => {
-          if (uninstallTarget) void uninstall(uninstallTarget);
+        confirmLoading={!!uninstallTarget && pending === uninstallTarget.id}
+        onOk={async () => {
+          if (!uninstallTarget) return;
+          // Controlled <Modal> never closes itself on OK — only onCancel does.
+          // Dismiss only when the server actually removed the plugin.
+          const succeeded = await uninstall(uninstallTarget);
+          if (succeeded) {
+            setUninstallTarget(undefined);
+            setUninstallConfirm("");
+          }
         }}
       >
         <Typography.Paragraph type="danger">

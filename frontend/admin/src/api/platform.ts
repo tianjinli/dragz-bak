@@ -58,6 +58,8 @@ export interface PlatformPlan {
   remark: string;
   enabled: boolean;
   sort: number;
+  /** Catalog version; bumped when entitlements or menu bindings change. */
+  version: number;
   createdAt?: string;
   entitlements: PlanEntitlement[];
   /** Menu ids bound to the plan: the upper bound of what any tenant role may grant. */
@@ -119,6 +121,22 @@ export const updateTenantStatus = updateTenantEnabled;
 
 export const listPlans = (params?: { keyword?: string }) =>
   apiGet<PlatformPlan[]>("/platform/plans", { params });
+
+export interface PlanVersion {
+  id: number;
+  version: number;
+  code: string;
+  name: string;
+  entitlements: PlanEntitlement[];
+  menus: number[];
+  seats: number;
+  storageBytes: number;
+  createdAt: string;
+  operator: string;
+}
+
+export const listPlanVersions = (id: number) =>
+  apiGet<PlanVersion[]>(`/platform/plans/${id}/versions`);
 
 export interface PlanWrite {
   code: string;

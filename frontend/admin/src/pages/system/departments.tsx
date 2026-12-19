@@ -4,7 +4,7 @@ import {
   type SelectOption,
 } from "@/components/ResourceCrudPage";
 import { listDepartmentsApi } from "@/api/system";
-import { listMembers } from "@/api/lifecycle";
+import { listMemberOptions } from "@/api/lifecycle";
 import i18n from "@/i18n";
 import type { ResourceRecord } from "@/api/system";
 import {
@@ -119,10 +119,10 @@ export const DepartmentPage = resource(() => ({
         );
         // /api/system/users is the platform console's global account list and
         // is Platform-gated. Tenant people live in /api/tenant/members, which
-        // is tenant-scoped and obeys the caller's data scope. Reading the
-        // leader candidates from there keeps the department form usable for a
-        // tenant operator; filtering keyword/department/enabled is local.
-        const members = await listMembers();
+        // is tenant-scoped and obeys the caller's data scope; the picker uses
+        // its /options alias because the department page holds department
+        // buttons, not system:member:query. Filtering is local.
+        const members = await listMemberOptions();
         const needle = String(keyword || "").trim().toLowerCase();
         const options: SelectOption[] = members
           .filter((member) => member.enabled)

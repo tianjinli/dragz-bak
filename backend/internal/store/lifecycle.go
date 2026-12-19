@@ -319,8 +319,16 @@ func provisionSubscription(ctx context.Context, tx *Tx, tenantID, planID uint64,
 }
 
 // planSnapshotFor loads one plan by id and returns its version row plus the
-// snapshot JSON, creating the version row when it is missing.
+// snapshot JSON, creating the version row when it is missing. The row is
+// attributed to the acting user.
 func planSnapshotFor(ctx context.Context, tx *Tx, planID uint64) (uint64, []byte, error) {
+	return planSnapshotForWithActor(ctx, tx, planID, actorID(ctx))
+}
+
+// planSnapshotForWithActor records the version row with an explicit creator so
+// a backfill can pass 0 instead of attributing the row to whoever happened to
+// trigger it.
+func planSnapshotForWithActor(ctx context.Context, tx *Tx, planID uint64, creatorID uint64) (uint64, []byte, error) {
 	var (
 		code    string
 		name    string
@@ -337,7 +345,7 @@ func planSnapshotFor(ctx context.Context, tx *Tx, planID uint64) (uint64, []byte
 		return 0, nil, err
 	}
 	var versionID uint64
-	err = tx.QueryRowContext(ctx, sqlQuery("planSnapshotForInsertSysPlanVersion"), planID, version, string(snapshot)).Scan(&versionID)
+	err = tx.QueryRowContext(ctx, sqlQuery("planSnapshotForInsertSysPlanVersion"), planID, version, string(snapshot), creatorID).Scan(&versionID)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = tx.QueryRowContext(ctx, sqlQuery("planSnapshotForSelectSysPlanVersion"), planID, version).Scan(&versionID)
 	}
@@ -347,7 +355,9 @@ func planSnapshotFor(ctx context.Context, tx *Tx, planID uint64) (uint64, []byte
 	return versionID, snapshot, nil
 }
 
-// buildPlanSnapshot freezes the plan and its entitlements into JSON.
+// buildPlanSnapshot freezes the plan, its entitlements and its menu binding
+// into JSON. The entitlement rows must be closed before the menu query runs:
+// both statements share the same transaction connection.
 func buildPlanSnapshot(ctx context.Context, tx *Tx, planID uint64, code, name string, version int) ([]byte, error) {
 	rows, err := tx.QueryContext(ctx, sqlQuery("buildPlanSnapshotSelectSysPlanEntitlement"), planID)
 	if err != nil {
@@ -365,44 +375,44 @@ func buildPlanSnapshot(ctx context.Context, tx *Tx, planID uint64, code, name st
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	menuRows, err := tx.QueryContext(ctx, sqlQuery("loadPlatformPlanSelectSysPlanMenu"), planID)
+	if err != nil {
+		return nil, err
+	}
+	defer menuRows.Close()
+	menus := []uint64{}
+	for menuRows.Next() {
+		var menuID uint64
+		if err := menuRows.Scan(&menuID); err != nil {
+			return nil, err
+		}
+		menus = append(menus, menuID)
+	}
+	if err := menuRows.Err(); err != nil {
+		return nil, err
+	}
 	return json.Marshal(planSnapshot{
-		PlanID: planID, Code: code, Name: name, Version: version, Entitlements: entitlements,
+		PlanID: planID, Code: code, Name: name, Version: version,
+		Entitlements: entitlements, Menus: menus,
 	})
 }
 
-// planSnapshot is the frozen view of a plan that a subscription was sold at.
-// Changing the plan later must not change what an existing subscriber is
-// entitled to, which is why the snapshot is copied onto the subscription.
+// planSnapshot is the frozen view of a plan's catalogue: code, name,
+// entitlements and menu binding. Quotas follow the live catalogue — a plan
+// edit is meant to reach existing tenants — so the copy written onto a
+// subscription row (plan_snapshot) is a denormalized audit record pinned at
+// sale time; it is never read back for entitlement decisions. The
+// authoritative copy lives in sys_plan_version behind plan_version_id.
 type planSnapshot struct {
 	PlanID       uint64            `json:"planId"`
 	Code         string            `json:"code"`
 	Name         string            `json:"name"`
 	Version      int               `json:"version"`
 	Entitlements map[string]string `json:"entitlements"`
-}
-
-// applySnapshotQuotas copies quota.* entitlements from the snapshot into
-// sys_tenant_quota. A value that is not a non-negative integer is skipped.
-func applySnapshotQuotas(ctx context.Context, tx *Tx, tenantID uint64, snapshot []byte) error {
-	var parsed planSnapshot
-	if err := json.Unmarshal(snapshot, &parsed); err != nil {
-		return nil
-	}
-	for key, value := range parsed.Entitlements {
-		quotaKey, ok := strings.CutPrefix(key, "quota.")
-		if !ok || quotaKey == "" {
-			continue
-		}
-		limit, ok := parseQuotaLimit(value)
-		if !ok {
-			continue
-		}
-		if _, err := tx.ExecContext(ctx, sqlQuery("applySnapshotQuotasInsertSysTenantQuota"),
-			tenantID, quotaKey, limit); err != nil {
-			return err
-		}
-	}
-	return nil
+	Menus        []uint64          `json:"menus"`
 }
 
 // CreateInvite issues one invitation and returns the plaintext token. Only the

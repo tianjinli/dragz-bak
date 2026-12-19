@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const apiMocks = vi.hoisted(() => ({
   deleteDictionaryItemApi: vi.fn(),
@@ -54,7 +54,6 @@ vi.mock('@/components/TablePanel', () => ({
 }));
 vi.mock('@/components/Page', () => ({ Page: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 
-import i18n from '@/i18n';
 import { DictionaryPage } from './dictionary';
 
 async function findDictionaryType(name: string) {

@@ -91,7 +91,7 @@ system:job:create|新增定时任务|system_job|POST|/api/system/jobs
 system:job:update|修改定时任务|system_job|PUT|/api/system/jobs/:id
 system:job:delete|删除定时任务|system_job|DELETE|/api/system/jobs/:id
 system:job:run|立即执行定时任务|system_job|POST|/api/system/jobs/:id/run
-system:job:logs|查询定时任务日志|system_job|GET|/api/system/jobs/:id/logs
+system:job-log:query|查询执行日志|system_job_log|GET|/api/system/jobs/:id/logs
 system:plugin:query|查询插件|system_plugin|GET|/api/system/plugins
 system:plugin:manage|插件管理|system_plugin|PUT|/api/system/plugins/:id/enabled
 system:plugin:uninstall|卸载插件|system_plugin|DELETE|/api/system/plugins/:id
@@ -118,10 +118,10 @@ platform:tenant:remove-domain|删除租户域名|platform_tenants|DELETE|/api/pl
 system:member:query|查询成员|system_member|GET|/api/tenant/members
 system:member:update|修改成员|system_member|PUT|/api/tenant/members/:id
 system:member:delete|删除成员|system_member|DELETE|/api/tenant/members/:id
-system:member:invite:query|查询成员邀请|system_member|GET|/api/tenant/invites
+system:invite:query|查询邀请记录|system_invite|GET|/api/tenant/invites
 system:member:invite|邀请成员|system_member|GET|/api/tenant/invite-candidates
 system:member:invite:create|新增成员邀请|system_member|POST|/api/tenant/invites
-system:member:invite:delete|删除成员邀请|system_member|DELETE|/api/tenant/invites/:id
+system:invite:delete|删除邀请记录|system_invite|DELETE|/api/tenant/invites/:id
 platform:tenant:info|修改租户信息|platform_tenants|PUT|/api/platform/tenants/:id
 system:config:test-mail|发送测试邮件|system_config_website|POST|/api/system/mail/test
 system:mail-log:query|查询邮件日志|system_mail_log|GET|/api/system/mail-logs

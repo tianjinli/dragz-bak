@@ -245,6 +245,17 @@ func listPlanMenuIDs(ctx context.Context, tx *Tx, planID uint64) ([]uint64, erro
 	return ids, rows.Err()
 }
 
+// pruneStalePlanMenus deletes plan bindings whose menu row is missing or was
+// soft deleted. Retired menus keep their role grants for revival, but a plan
+// may only bind live rows: a stale id would be rejected the next time the plan
+// is saved and would appear in version snapshots as a phantom menu.
+func pruneStalePlanMenus(ctx context.Context, tx *Tx) error {
+	if _, err := tx.ExecContext(ctx, sqlQuery("pruneStalePlanMenusDeleteSysPlanMenu")); err != nil {
+		return fmt.Errorf("prune stale plan menus: %w", err)
+	}
+	return nil
+}
+
 // validatePlanMenus refuses a binding that names an unknown or deleted menu.
 // Every live tenant-facing row is bindable, buttons included: the plan is an
 // upper bound, so an operator may grant a single button without the rest of its
@@ -253,72 +264,86 @@ func listPlanMenuIDs(ctx context.Context, tx *Tx, planID uint64) ([]uint64, erro
 // preserved holds ids the plan already binds. Those are grandfathered when the
 // menu or its plugin was disabled later — same convention as role grants —
 // while newly added ids must still be assignable (status=1, plugin enabled).
+// A preserved id that has since been soft deleted is dropped from the returned
+// binding instead of failing: menu retirement is not an operator error, and
+// the stale row may still be on its way out from a client that read the plan
+// before the sync pruned it.
 //
 // The platform console subtree is refused outright. Its pages write global
 // tables and its routes are Platform-gated, so binding them either grants
 // nothing (the bound resolver drops them) or, before that rule existed, handed
 // a tenant the whole platform. Refusing here makes the mistake visible instead
 // of silently ineffective.
-func validatePlanMenus(ctx context.Context, tx *Tx, menuIDs, preserved []uint64) error {
+func validatePlanMenus(ctx context.Context, tx *Tx, menuIDs, preserved []uint64) ([]uint64, error) {
 	if len(menuIDs) == 0 {
-		return nil
+		return menuIDs, nil
 	}
 	rows, err := tx.QueryContext(ctx, sqlQuery("validatePlanMenusSelectSysMenu"), pq.Array(menuIDs))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer rows.Close()
 	found := make(map[uint64]struct{}, len(menuIDs))
 	for rows.Next() {
 		var id uint64
 		if err := rows.Scan(&id); err != nil {
-			return err
+			return nil, err
 		}
 		found[id] = struct{}{}
 	}
 	if err := rows.Err(); err != nil {
-		return err
+		return nil, err
 	}
+	preservedSet := make(map[uint64]struct{}, len(preserved))
+	for _, id := range preserved {
+		preservedSet[id] = struct{}{}
+	}
+	live := make([]uint64, 0, len(menuIDs))
 	for _, id := range menuIDs {
-		if _, ok := found[id]; !ok {
-			return fmt.Errorf("%w: menu %d does not exist", ErrPlanMenuInvalid, id)
+		if _, ok := found[id]; ok {
+			live = append(live, id)
+			continue
 		}
+		if _, ok := preservedSet[id]; ok {
+			continue
+		}
+		return nil, fmt.Errorf("%w: menu %d does not exist", ErrPlanMenuInvalid, id)
 	}
 
-	platform, err := platformMenuIDs(ctx, tx, menuIDs)
+	platform, err := platformMenuIDs(ctx, tx, live)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if len(platform) > 0 {
-		return fmt.Errorf("%w: menu %d is part of the platform console", ErrPlanMenuPlatform, platform[0])
+		return nil, fmt.Errorf("%w: menu %d is part of the platform console", ErrPlanMenuPlatform, platform[0])
 	}
 
-	added := addedIDs(menuIDs, preserved)
+	added := addedIDs(live, preserved)
 	if len(added) == 0 {
-		return nil
+		return live, nil
 	}
 	assignableRows, err := tx.QueryContext(ctx, sqlQuery("validatePlanMenusSelectSysMenu2"), pq.Array(added))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer assignableRows.Close()
 	assignable := make(map[uint64]struct{}, len(added))
 	for assignableRows.Next() {
 		var id uint64
 		if err := assignableRows.Scan(&id); err != nil {
-			return err
+			return nil, err
 		}
 		assignable[id] = struct{}{}
 	}
 	if err := assignableRows.Err(); err != nil {
-		return err
+		return nil, err
 	}
 	for _, id := range added {
 		if _, ok := assignable[id]; !ok {
-			return fmt.Errorf("%w: menu %d is not assignable", ErrPlanMenuInvalid, id)
+			return nil, fmt.Errorf("%w: menu %d is not assignable", ErrPlanMenuInvalid, id)
 		}
 	}
-	return nil
+	return live, nil
 }
 
 // platformMenuIDs returns which of menuIDs belong to the `platform` directory

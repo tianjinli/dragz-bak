@@ -27,15 +27,15 @@ function componentFor(path: string, menus: MenuRoute[]) {
 /**
  * Fixed app routes skip the menu tree, so they also skip its permission
  * implication. The job runtime log page is a platform console page whose API
- * requires system:job:logs (Platform:true), so the shell must ask for the
+ * requires system:job-log:query (Platform:true), so the shell must ask for the
  * same code instead of rendering for every signed-in account. The legacy
- * system:job:manage code stays accepted for roles provisioned before the
- * permission split.
+ * system:job:logs and system:job:manage codes stay accepted for roles
+ * provisioned before the permission split.
  */
 function isDeniedFixedRoute(pathname: string): boolean {
   return (
     pathname === '/operations/job-logs' &&
-    !hasAccessByCodes(['system:job:logs', 'system:job:manage'])
+    !hasAccessByCodes(['system:job-log:query', 'system:job:logs', 'system:job:manage'])
   );
 }
 

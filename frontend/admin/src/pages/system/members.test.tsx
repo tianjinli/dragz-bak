@@ -12,9 +12,9 @@ vi.mock('@/api/lifecycle', () => ({
 }));
 
 vi.mock('@/api/system', () => ({
-  listDepartmentsApi: vi.fn().mockResolvedValue([]),
-  listPositionsApi: vi.fn().mockResolvedValue({ items: [], total: 0 }),
-  listRolesApi: vi.fn().mockResolvedValue([]),
+  listDepartmentOptionsApi: vi.fn().mockResolvedValue([]),
+  listPositionOptionsApi: vi.fn().mockResolvedValue({ items: [], total: 0 }),
+  listRoleOptionsApi: vi.fn().mockResolvedValue([]),
   storageFileContentUrl: (id: number) => `/api/system/files/${id}/content`,
 }));
 

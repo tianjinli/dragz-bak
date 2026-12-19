@@ -37,9 +37,9 @@ vi.mock('@/api/lifecycle', () => ({
 }));
 
 vi.mock('@/api/system', () => ({
-  listDepartmentsApi: vi.fn().mockResolvedValue([]),
-  listPositionsApi: vi.fn().mockResolvedValue({ items: [], total: 0 }),
-  listRolesApi: vi.fn().mockResolvedValue([
+  listDepartmentOptionsApi: vi.fn().mockResolvedValue([]),
+  listPositionOptionsApi: vi.fn().mockResolvedValue({ items: [], total: 0 }),
+  listRoleOptionsApi: vi.fn().mockResolvedValue([
     { id: 5, code: 'tenant_admin', name: '租户管理员' },
     { id: 6, code: 'staff', name: '普通成员' },
   ]),
@@ -80,7 +80,7 @@ vi.mock('@/components/TablePanel', () => ({
 }));
 
 import { updateMember } from '@/api/lifecycle';
-import { listDepartmentsApi, listPositionsApi, listRolesApi } from '@/api/system';
+import { listDepartmentOptionsApi, listPositionOptionsApi, listRoleOptionsApi } from '@/api/system';
 import { MemberPage } from './members';
 
 describe('MemberPage edit drawer', () => {
@@ -135,15 +135,15 @@ describe('MemberPage edit drawer', () => {
   });
 
   it('keeps disabled role, department and position references when editing', async () => {
-    vi.mocked(listRolesApi).mockResolvedValue([
+    vi.mocked(listRoleOptionsApi).mockResolvedValue([
       { id: 5, code: 'tenant_admin', name: '租户管理员', enabled: false },
       { id: 6, code: 'staff', name: '普通成员', enabled: true },
     ]);
-    vi.mocked(listPositionsApi).mockResolvedValue({
+    vi.mocked(listPositionOptionsApi).mockResolvedValue({
       items: [{ id: 3, name: '专员', enabled: false }],
       total: 1,
     });
-    vi.mocked(listDepartmentsApi).mockResolvedValue([
+    vi.mocked(listDepartmentOptionsApi).mockResolvedValue([
       { id: 2, name: '停用部门', parentId: 0, enabled: false },
     ]);
 
@@ -190,12 +190,12 @@ describe('MemberPage edit drawer', () => {
         ),
       );
     } finally {
-      vi.mocked(listRolesApi).mockResolvedValue([
+      vi.mocked(listRoleOptionsApi).mockResolvedValue([
         { id: 5, code: 'tenant_admin', name: '租户管理员' },
         { id: 6, code: 'staff', name: '普通成员' },
       ]);
-      vi.mocked(listPositionsApi).mockResolvedValue({ items: [], total: 0 });
-      vi.mocked(listDepartmentsApi).mockResolvedValue([]);
+      vi.mocked(listPositionOptionsApi).mockResolvedValue({ items: [], total: 0 });
+      vi.mocked(listDepartmentOptionsApi).mockResolvedValue([]);
     }
   });
 });
